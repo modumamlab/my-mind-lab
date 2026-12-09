@@ -186,6 +186,51 @@ function reservationSyncStatus(){
   const inbox=load('modumam_reservation_inbox',[]).length;
   return `<div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-100 bg-sky-50 px-4 py-3"><div><p class="text-xs font-extrabold text-sky-900">예약 데이터</p><p class="mt-1 text-[11px] text-sky-700">서버 기준 ${state.reservations.length}건</p>${state.reservationSyncError?`<p class="mt-1 text-[11px] font-bold text-rose-600">서버 오류: ${esc(state.reservationSyncError)}</p>`:''}</div><button type="button" onclick="refreshSharedOperatingData(true)" class="rounded-xl bg-sky-700 px-4 py-2 text-xs font-extrabold text-white">예약 새로 불러오기</button></div>`;
 }
+function openClientReservation(key){
+  const client=clientManagementRows().find(c=>c.key===key);
+  if(!client)return;
+  state.counselingReservationClient={name:client.name||'',phone:client.phone||''};
+  state.menu='reservation';render();
+  document.getElementById('counseling-reservation-create')?.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function openClientLatestReservation(key,journal=false){
+  const client=clientManagementRows().find(c=>c.key===key);
+  if(!client)return;
+  const reservations=state.reservations.filter(r=>clientKey(r.name,r.phone)===key&&!['예약취소','취소요청'].includes(normalizeStatus(r.status)));
+  const reservation=reservations.sort((a,b)=>String(b.date||b.createdAt||'').localeCompare(String(a.date||a.createdAt||'')))[0];
+  if(!reservation){openClientReservation(key);return;}
+  if(journal)openCounselingRecordByReservation(reservation.id);
+  else openTodayTaskPage('reservation',reservation.id);
+}
+function counselingReservationCreatePanel(){
+  const client=state.counselingReservationClient||{};
+  const field='mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm';
+  return `<section id="counseling-reservation-create" class="scroll-mt-28 rounded-2xl border border-emerald-100 bg-white p-4"><h3 class="text-lg font-extrabold">상담 예약 등록</h3><p class="mt-1 text-xs text-slate-500">검사 없이 상담만 신청한 내담자도 등록하고 상담일지에 연결합니다.</p><div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+  <label class="text-xs font-bold">이름<input id="counseling-book-name" value="${esc(client.name||'')}" class="${field}"></label>
+  <label class="text-xs font-bold">연락처<input id="counseling-book-phone" type="tel" value="${esc(client.phone||'')}" class="${field}"></label>
+  <label class="text-xs font-bold">예약일<input id="counseling-book-date" type="date" class="${field}"></label>
+  <label class="text-xs font-bold">예약시간<select id="counseling-book-time" class="${field}"><option value="">시간 선택</option>${counselingTimesForMethod('전문가상담').map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('')}</select></label>
+  <label class="text-xs font-bold">상담방식<select id="counseling-book-format" class="${field}"><option value="대면상담">대면상담</option><option value="화상상담">화상상담</option></select></label></div><div class="mt-3 flex gap-2"><button type="button" onclick="createCounselingReservation(this)" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white">상담 예약 등록</button></div></section>`;
+}
+async function createCounselingReservation(button){
+  if(button?.disabled)return;
+  const value=id=>String(document.getElementById('counseling-book-'+id)?.value||'').trim();
+  const name=value('name'),phone=value('phone'),date=value('date'),time=value('time'),format=value('format');
+  if(!name||normalizeClientPhone(phone).length<9){alert('이름과 올바른 연락처를 입력해 주세요.');return;}
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!counselingTimesForMethod('전문가상담').includes(time)||!['대면상담','화상상담'].includes(format)){alert('예약일·시간·상담방식을 선택해 주세요.');return;}
+  if(state.reservations.some(r=>normalizeClientPhone(r.phone)===normalizeClientPhone(phone)&&r.date===date&&r.time===time&&normalizeStatus(r.status)!=='예약취소')){alert('같은 내담자의 해당 시간 예약이 이미 있습니다.');return;}
+  const now=new Date().toISOString();
+  const reservation={id:Date.now(),caseId:'CASE-'+crypto.randomUUID(),name,phone,date,time,type:format,consultationFormat:format,program:'개인 마음상담',bookingProgram:'개인 마음상담',bookingCategory:'personal-counseling',applicationType:'counseling',selectedTests:[],requestedTests:[],status:'예약신청',source:'관리자 직접등록',adminCreated:true,reportRequired:false,aiCounseling:false,createdAt:now,updatedAt:now};
+  if(button)button.disabled=true;
+  try{
+    await saveReservationCanonical(reservation);
+    state.reservations=mergeReservationsById([reservation],state.reservations);
+    state.counselingReservationClient=null;
+    openTodayTaskPage('reservation',reservation.id);
+    alert('상담 예약을 등록했습니다. 예약 카드의 상담일지에서 기록을 작성할 수 있습니다.');
+  }catch(error){alert('상담 예약을 저장하지 못했습니다. 입력 내용은 유지됩니다.\n'+String(error?.message||error));}
+  finally{if(button)button.disabled=false;}
+}
 function adminReservationCreatePanel(){
   return `<section class="rounded-[1.5rem] border border-emerald-100 bg-white p-4 shadow-sm">
     <div>
@@ -249,6 +294,7 @@ function reservationView(){
       </div>
     </section>
 
+    ${counselingReservationCreatePanel()}
     ${adminReservationCreatePanel()}
     ${state.reservations.map(r=>{
       const tests=requestedTests(r),st=normalizeStatus(r.status);
@@ -294,6 +340,7 @@ function reservationView(){
             <p class="mt-1 text-[11px] text-slate-400">${esc(r.phone||'연락처 없음')}${(r.applicationForm?.email||r.email||r.userEmail)?` · ${esc(r.applicationForm?.email||r.email||r.userEmail)}`:''}</p>
           </div>
           <div class="flex flex-wrap gap-2">
+            <button type="button" onclick='openCounselingRecordByReservation(${reservationId})' class="rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs font-extrabold text-blue-700">상담일지</button>
             ${normalizeStatus(r.status)!=='예약취소'
               ? window.renderAiCounselingActivationControl?.(r) || ''
               : ''}
@@ -705,7 +752,7 @@ function clientManagementView(){
   return layout(`<div class="space-y-6">
     <section class="rounded-[2rem] bg-slate-950 p-6 text-white sm:p-8"><p class="text-xs font-extrabold text-emerald-300">CLIENT MANAGEMENT</p><h2 class="mt-2 text-2xl font-extrabold">내담자관리</h2><p class="mt-2 text-sm text-slate-300">홈페이지 예약 여부와 관계없이 전화·방문·검사 의뢰 내담자를 직접 등록하고 관리합니다.</p></section>
     <section class="rounded-[2rem] border border-slate-100 bg-white p-6 shadow-sm"><div class="mb-5"><p class="text-xs font-extrabold text-emerald-700">${editing?'EDIT CLIENT':'NEW CLIENT'}</p><h3 class="mt-1 text-lg font-extrabold">${editing?'내담자 정보 수정':'내담자 신규등록'}</h3></div><div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4"><input id="client-name" value="${esc(d.name||'')}" placeholder="이름 *" class="rounded-xl border border-slate-200 px-4 py-3 text-sm"><input id="client-phone" value="${esc(d.phone||'')}" placeholder="연락처 *" class="rounded-xl border border-slate-200 px-4 py-3 text-sm"><input id="client-birth" type="date" value="${esc(d.birth||'')}" class="rounded-xl border border-slate-200 px-4 py-3 text-sm"><input id="client-guardian" value="${esc(d.guardian||'')}" placeholder="보호자" class="rounded-xl border border-slate-200 px-4 py-3 text-sm"><input id="client-school" value="${esc(d.school||'')}" placeholder="학교" class="rounded-xl border border-slate-200 px-4 py-3 text-sm"><input id="client-grade" value="${esc(d.grade||'')}" placeholder="학년" class="rounded-xl border border-slate-200 px-4 py-3 text-sm"><input id="client-referral" value="${esc(d.referral||'')}" placeholder="의뢰기관" class="rounded-xl border border-slate-200 px-4 py-3 text-sm"><input id="client-memo" value="${esc(d.memo||'')}" placeholder="메모" class="rounded-xl border border-slate-200 px-4 py-3 text-sm"></div><div class="mt-4 flex gap-2"><button onclick="${editing?`updateManualClient('${esc(state.clientEditingKey)}')`:'saveManualClient()'}" class="rounded-xl bg-emerald-600 px-5 py-3 text-xs font-extrabold text-white">${editing?'수정 저장':'내담자 등록'}</button>${editing?'<button onclick="cancelManualClientEdit()" class="rounded-xl border border-slate-200 px-5 py-3 text-xs font-extrabold">취소</button>':''}</div></section>
-    <section class="rounded-[2rem] border border-slate-100 bg-white p-6 shadow-sm"><div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><h3 class="text-lg font-extrabold">${q?'내담자 검색 결과':'전체 내담자'} <span class="text-sm text-slate-500">${q?`${rows.length} / ${allRows.length}명`:`${allRows.length}명`}</span></h3><p class="mt-1 text-xs text-slate-400">직접등록 내담자와 홈페이지 예약 내담자를 함께 표시합니다.</p></div><div class="flex flex-wrap items-center gap-2"><input aria-label="내담자 검색" value="${esc(state.clientSearch||'')}" oninput="state.clientSearch=this.value;render()" placeholder="이름·연락처·학교 검색" class="rounded-xl border border-slate-200 px-4 py-3 text-sm">${q?`<button type="button" onclick="state.clientSearch='';render()" class="rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs font-extrabold">전체 보기</button>`:''}</div></div><div class="mt-5 space-y-3">${rows.length?rows.map(c=>`<article class="rounded-2xl border border-slate-100 bg-slate-50 p-4"><div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"><div><div class="flex flex-wrap items-center gap-2"><h4 class="font-extrabold text-slate-900">${esc(c.name)}님</h4><span class="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-slate-500">${esc(c.source||((c.reservations||[]).length?'홈페이지/예약 연결':'기록 연결'))}</span></div><p class="mt-1 text-xs text-slate-500">${esc(c.phone||'연락처 없음')}${c.birth?` · ${esc(c.birth)}`:''}${c.school?` · ${esc(c.school)} ${esc(c.grade||'')}`:''}</p><p class="mt-1 text-[11px] text-slate-400">예약 ${(c.reservations||[]).length}건 · 검사 ${(c.uploads||[]).length}건 · 보고서 ${(c.reports||[]).length}건</p></div><div class="flex flex-wrap gap-2"><button onclick="editManualClient('${esc(c.key)}')" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-extrabold">수정</button><button onclick="deleteManualClient('${esc(c.key)}')" class="rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-extrabold text-rose-600">직접등록 삭제</button></div></div></article>`).join(''):empty(q?'검색 조건에 맞는 내담자가 없습니다. 전체 보기를 눌러 주세요.':'등록된 내담자가 없습니다.')}</div></section>
+    <section class="rounded-[2rem] border border-slate-100 bg-white p-6 shadow-sm"><div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><h3 class="text-lg font-extrabold">${q?'내담자 검색 결과':'전체 내담자'} <span class="text-sm text-slate-500">${q?`${rows.length} / ${allRows.length}명`:`${allRows.length}명`}</span></h3><p class="mt-1 text-xs text-slate-400">직접등록 내담자와 홈페이지 예약 내담자를 함께 표시합니다.</p></div><div class="flex flex-wrap items-center gap-2"><input aria-label="내담자 검색" value="${esc(state.clientSearch||'')}" oninput="state.clientSearch=this.value;render()" placeholder="이름·연락처·학교 검색" class="rounded-xl border border-slate-200 px-4 py-3 text-sm">${q?`<button type="button" onclick="state.clientSearch='';render()" class="rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs font-extrabold">전체 보기</button>`:''}</div></div><div class="mt-5 space-y-3">${rows.length?rows.map(c=>`<article class="rounded-2xl border border-slate-100 bg-slate-50 p-4"><div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"><div><div class="flex flex-wrap items-center gap-2"><h4 class="font-extrabold text-slate-900">${esc(c.name)}님</h4><span class="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-slate-500">${esc(c.source||((c.reservations||[]).length?'홈페이지/예약 연결':'기록 연결'))}</span></div><p class="mt-1 text-xs text-slate-500">${esc(c.phone||'연락처 없음')}${c.birth?` · ${esc(c.birth)}`:''}${c.school?` · ${esc(c.school)} ${esc(c.grade||'')}`:''}</p><p class="mt-1 text-[11px] text-slate-400">예약 ${(c.reservations||[]).length}건 · 검사 ${(c.uploads||[]).length}건 · 보고서 ${(c.reports||[]).length}건</p></div><div class="flex flex-wrap gap-2"><button onclick="openClientReservation('${esc(c.key)}')" class="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-extrabold text-white">예약 등록</button><button onclick="openClientLatestReservation('${esc(c.key)}')" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-extrabold">예약관리</button><button onclick="openClientLatestReservation('${esc(c.key)}',true)" class="rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs font-extrabold text-blue-700">상담일지</button><button onclick="editManualClient('${esc(c.key)}')" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-extrabold">수정</button><button onclick="deleteManualClient('${esc(c.key)}')" class="rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-extrabold text-rose-600">직접등록 삭제</button></div></div></article>`).join(''):empty(q?'검색 조건에 맞는 내담자가 없습니다. 전체 보기를 눌러 주세요.':'등록된 내담자가 없습니다.')}</div></section>
   </div>`);
 }
 

@@ -2378,7 +2378,12 @@ function completeCounseling(id){
 function openCounselingRecordByReservation(id){
   const r=state.reservations.find(x=>String(x.id)===String(id));if(!r)return;
   state.selectedClientKey=clientKey(r.name,r.phone);
-  state.menu='counseling';render();
+  state.counselingModeId='';
+  state.activeJournalSessionCaseId='';
+  state.selectedJournalCaseId=String(caseIdFromReservation(r));
+  state.counselingJournalTab='sessions';
+  state.activeJournalReservationId=String(r.id);
+  state.menu='journal';render();
 }
 function completeCounselingAndOpenChart(id){
   const r=state.reservations.find(x=>String(x.id)===String(id));if(!r)return;
@@ -2512,6 +2517,7 @@ function automatedTasks(){
 
     if(status==='예약신청') add(1,'예약 승인 필요','신청 내용을 확인하고 예약을 승인해 주세요.','예약 승인',`openTodayTaskPage('reservation','${r.id}')`);
     else if(status==='예약승인') add(2,'결제 확인 필요','입금 여부를 확인한 뒤 결제완료로 변경해 주세요.','결제 확인',`openTodayTaskPage('reservation','${r.id}')`);
+    else if(status==='결제완료'&&isCounselingOnlyReservation(r)) add(3,'상담 준비','상담 예약을 확인하고 상담 준비를 진행해 주세요.','예약관리',`openTodayTaskPage('reservation','${r.id}')`);
     else if(status==='결제완료') add(3,'검사 링크 발송','신청한 검사 링크를 등록하고 회원에게 발송해 주세요.','검사관리',`openTodayTaskPage('reservation','${r.id}')`);
     else if(status==='검사발송') add(4,'검사 완료 확인','검사 실시 여부와 결과 수신 여부를 확인해 주세요.','검사 완료',`openTodayTaskPage('reservation','${r.id}')`);
     else if(status==='검사완료' && uploads.length===0) add(5,'검사결과 업로드','심리평가센터에서 검사결과 파일과 요약을 등록해 주세요.','심리평가센터',`openTodayTaskPage('interpretation','${r.id}')`);
@@ -2671,7 +2677,7 @@ function focusedNextTaskBlock(r){
   return `<div class="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm font-bold text-slate-500">현재 단계에서 표시할 안내가 없습니다.</div>`;
 }
 
-function operationPipeline(r){const current=normalizeStatus(r.status);const steps=STATUS.filter(x=>!['예약취소','취소요청'].includes(x));return `<div style="width:100%;overflow-x:auto;padding-bottom:2px"><div style="display:flex!important;flex-wrap:nowrap!important;gap:6px;width:100%;align-items:stretch">${steps.map(step=>{const done=statusReached(current,step),active=current===step;return `<div class="rounded-xl px-1.5 py-2 text-center text-[10px] font-bold ${active?'bg-slate-900 text-white border border-slate-900':done?'bg-emerald-50 text-emerald-700 border border-emerald-100':'bg-slate-50 text-slate-400 border border-slate-100'}" style="flex:1 1 0;min-width:0;white-space:nowrap">${done?'✓':'□'} ${step}</div>`}).join('')}</div></div>`;}
+function operationPipeline(r){const current=normalizeStatus(r.status);const steps=STATUS.filter(x=>!['예약취소','취소요청'].includes(x)&&(!isCounselingOnlyReservation(r)||!['검사발송','검사완료','결과업로드'].includes(x)));return `<div style="width:100%;overflow-x:auto;padding-bottom:2px"><div style="display:flex!important;flex-wrap:nowrap!important;gap:6px;width:100%;align-items:stretch">${steps.map(step=>{const done=statusReached(current,step),active=current===step;return `<div class="rounded-xl px-1.5 py-2 text-center text-[10px] font-bold ${active?'bg-slate-900 text-white border border-slate-900':done?'bg-emerald-50 text-emerald-700 border border-emerald-100':'bg-slate-50 text-slate-400 border border-slate-100'}" style="flex:1 1 0;min-width:0;white-space:nowrap">${done?'✓':'□'} ${step}</div>`}).join('')}</div></div>`;}
 
 function caseIdFromReservation(res) {
   if (res.caseId) return res.caseId;
