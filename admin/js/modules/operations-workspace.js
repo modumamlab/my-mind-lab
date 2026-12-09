@@ -235,7 +235,7 @@ function adminReservationCreatePanel(){
   return `<section class="rounded-[1.5rem] border border-emerald-100 bg-white p-4 shadow-sm">
     <div>
       <p class="text-xs font-extrabold text-emerald-600">DIRECT GUEST ACCESS</p>
-      <h3 class="mt-0.5 text-lg font-extrabold text-slate-950">관리자 직접 간편접속 등록</h3>
+      <h3 class="mt-0.5 text-lg font-extrabold text-slate-950">검사예약등록</h3>
       <p class="mt-1 text-[11px] leading-relaxed text-slate-500">결제 확인 후 이름·연락처·검사만 등록합니다. 회원가입 없이 이용할 개인 접속링크가 생성됩니다.</p>
     </div>
     <div class="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-4">

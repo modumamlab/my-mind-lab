@@ -176,12 +176,30 @@ function counselingAidSteps(value){
 function counselingAidStepSummary(steps,fields){
   return steps.map((step,index)=>(index+1)+'. '+step.title+'\n'+fields.map(key=>counselingAidText({[key]:step[key]})).filter(Boolean).join('\n')).join('\n\n');
 }
+function counselingAidStageNotes(caseId){
+  return loadCounselingJournalDraft(caseId)?.stageNotes||{};
+}
+function saveCounselingAidStageNote(caseId,index,title,value){
+  const draft=loadCounselingJournalDraft(caseId)||{};
+  draft.stageNotes={...(draft.stageNotes||{}),[index]:{title,text:String(value)}};
+  draft.updatedAt=new Date().toISOString();
+  try{localStorage.setItem(counselingJournalDraftKey(caseId),JSON.stringify(draft));}
+  catch(error){alert('단계 메모를 저장하지 못했습니다. 회기기록을 저장하기 전에 메모를 복사해 주세요.');}
+}
+function counselingAidStageNotesText(caseId){
+  return Object.values(counselingAidStageNotes(caseId)).filter(note=>String(note.text||'').trim()).map(note=>note.title+'\n'+note.text.trim()).join('\n\n');
+}
+function counselingContentWithStageNotes(caseId,content){
+  const notes=counselingAidStageNotesText(caseId);
+  return [String(content||'').trim(),notes?'[단계별 상담 메모]\n'+notes:''].filter(Boolean).join('\n\n');
+}
 function renderCounselingAidPlan(caseId,aid){
   const steps=counselingAidSteps(aid.sessionSteps);
+  const notes=counselingAidStageNotes(caseId);
   const text=value=>esc(counselingAidText(value));
   const line=(label,value,color='slate')=>value?`<div class="mt-3"><p class="text-xs font-extrabold text-${color}-700">${label}</p><p class="mt-1 whitespace-pre-wrap text-sm font-medium leading-7 text-slate-800">${text(value)}</p></div>`:'';
   const editor=(key,label,value)=>`<label class="mt-3 block text-xs font-bold text-slate-600">${label}<textarea id="aid-${key}-${esc(caseId)}" rows="6" class="mt-1 w-full resize-y rounded-xl border border-purple-100 bg-white p-3 text-sm leading-7">${text(value)}</textarea></label>`;
-  return `<section class="mt-4 space-y-4" aria-label="회기 단계별 질문과 개입"><div class="rounded-xl bg-purple-50 p-3"><p class="text-xs font-extrabold text-purple-700">생성 기준: ${text(aid.theoreticalOrientation||'기존 결과 · 이론 미지정')}</p><h5 class="mt-1 text-base font-extrabold text-slate-900">회기 진행순서 · 추천질문 · 권장개입</h5></div>${steps.length?steps.map((step,index)=>`<article class="rounded-2xl border border-purple-200 bg-white p-4 sm:p-5"><div class="flex items-start gap-3"><span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-purple-700 text-sm font-extrabold text-white">${index+1}</span><div><h6 class="text-base font-extrabold leading-7 text-slate-900">${text(step.title)}</h6><p class="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-500">${text(step.goal)}</p></div></div><div class="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/60 p-4">${line('추천질문',step.questions,'indigo')}${line('반응에 따른 후속 질문',step.followUp,'indigo')}</div><div class="mt-3 rounded-xl bg-emerald-50/70 p-4">${line('권장개입 · 진행방법',step.intervention,'emerald')}${line('반응 확인 · 중단/조정 기준',step.checks,'emerald')}</div><details class="mt-3"><summary class="cursor-pointer text-xs font-bold text-purple-700">이 단계 내용 수정</summary>${Object.entries({title:'단계명',goal:'목표',questions:'추천질문',followUp:'후속 질문',intervention:'권장개입',checks:'반응 확인·조정'}).map(([key,label])=>editor('step-'+index+'-'+key,label,step[key])).join('')}</details></article>`).join(''):`<article class="rounded-2xl border border-purple-200 bg-white p-4">${line('회기 진행순서',aid.sessionPlan)}${line('추천질문 · 후속 질문',aid.questions,'indigo')}${line('권장개입',aid.intervention,'emerald')}<p class="mt-3 text-xs text-slate-500">기존 결과는 원문으로 표시합니다. 다시 생성하면 질문과 개입을 단계별로 정리합니다.</p><details class="mt-3"><summary class="cursor-pointer text-xs font-bold text-purple-700">전체 내용 수정</summary>${editor('sessionPlan','회기 진행순서',aid.sessionPlan)}${editor('questions','추천질문',aid.questions)}${editor('intervention','권장개입',aid.intervention)}</details></article>`}</section>`;
+  return `<section class="mt-4 space-y-4" aria-label="회기 단계별 질문과 개입"><div class="rounded-xl bg-purple-50 p-3"><p class="text-xs font-extrabold text-purple-700">생성 기준: ${text(aid.theoreticalOrientation||'기존 결과 · 이론 미지정')}</p><h5 class="mt-1 text-base font-extrabold text-slate-900">회기 진행순서 · 추천질문 · 권장개입</h5></div>${steps.length?steps.map((step,index)=>`<article class="rounded-2xl border border-purple-200 bg-white p-4 sm:p-5"><div class="flex items-start gap-3"><span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-purple-700 text-sm font-extrabold text-white">${index+1}</span><div><h6 class="text-base font-extrabold leading-7 text-slate-900">${text(step.title)}</h6><p class="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-500">${text(step.goal)}</p></div></div><div class="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/60 p-4">${line('추천질문',step.questions,'indigo')}${line('반응에 따른 후속 질문',step.followUp,'indigo')}</div><div class="mt-3 rounded-xl bg-emerald-50/70 p-4">${line('권장개입 · 진행방법',step.intervention,'emerald')}${line('반응 확인 · 중단/조정 기준',step.checks,'emerald')}</div><label class="mt-4 block text-sm font-extrabold text-purple-800">단계별 상담 메모<textarea data-case-id="${esc(caseId)}" data-step-index="${index}" data-step-title="${text(notes[index]?.title||step.title)}" oninput="saveCounselingAidStageNote(this.dataset.caseId,this.dataset.stepIndex,this.dataset.stepTitle,this.value)" rows="4" placeholder="내담자의 주요 발언, 정서·반응, 실제 개입과 확인한 내용을 기록해 주세요." class="mt-2 w-full resize-y rounded-xl border border-purple-200 bg-purple-50/40 p-3 text-sm font-normal leading-7">${text(notes[index]?.text||'')}</textarea><span class="mt-1 block text-[11px] font-normal text-slate-500">이 브라우저에 자동 저장됩니다. AI 회기정리와 회기기록 저장 시 상담내용에 함께 반영됩니다.</span></label><details class="mt-3"><summary class="cursor-pointer text-xs font-bold text-purple-700">이 단계 내용 수정</summary>${Object.entries({title:'단계명',goal:'목표',questions:'추천질문',followUp:'후속 질문',intervention:'권장개입',checks:'반응 확인·조정'}).map(([key,label])=>editor('step-'+index+'-'+key,label,step[key])).join('')}</details></article>`).join(''):`<article class="rounded-2xl border border-purple-200 bg-white p-4">${line('회기 진행순서',aid.sessionPlan)}${line('추천질문 · 후속 질문',aid.questions,'indigo')}${line('권장개입',aid.intervention,'emerald')}<p class="mt-3 text-xs text-slate-500">기존 결과는 원문으로 표시합니다. 다시 생성하면 질문과 개입을 단계별로 정리합니다.</p><details class="mt-3"><summary class="cursor-pointer text-xs font-bold text-purple-700">전체 내용 수정</summary>${editor('sessionPlan','회기 진행순서',aid.sessionPlan)}${editor('questions','추천질문',aid.questions)}${editor('intervention','권장개입',aid.intervention)}</details></article>`}</section>`;
 }
 
 async function generateCounselingAid(caseId, mode='support') {
@@ -207,6 +225,7 @@ async function generateCounselingAid(caseId, mode='support') {
     change: document.getElementById('journal-session-change-' + journalId)?.value || document.getElementById('cm-change')?.value || '',
     next: document.getElementById('journal-session-next-' + journalId)?.value || document.getElementById('cm-next')?.value || ''
   };
+  currentNote.content=counselingContentWithStageNotes(caseId,currentNote.content);
   const f = c.formulation || {};
   const reviewedRecentSessions=(c.sessions||[]).filter(s=>s.reviewStatus==='상담자 검토 완료');
   const recentSessions = reviewedRecentSessions.slice(0, 5).map(s => ({

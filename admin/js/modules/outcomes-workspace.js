@@ -675,6 +675,7 @@ function captureCounselingJournalDraft(caseId){
   const val=suffix=>document.getElementById(`journal-session-${suffix}-${id}`)?.value??'';
   const checked=rid=>Boolean(document.getElementById(rid)?.checked);
   const draft={
+    stageNotes:loadCounselingJournalDraft(id)?.stageNotes||{},
     sessionNumber:val('number'), date:val('date'), clientInfo:val('client'), complaint:val('complaint'), motivation:val('motivation'),
     risk:val('risk'), riskLevel:val('risk-level')||'미확인', assessmentResults:val('assessment'), goal:val('goal'), content:val('content'),
     intervention:val('intervention'), result:val('result'), change:val('change'), next:val('next'),
@@ -743,7 +744,7 @@ function saveCounselingJournalSession(caseId,reservationId){
   if(riskLevel==='미확인') riskChecks=[];
   const assessmentResults=String(document.getElementById(`journal-session-assessment-${caseId}`)?.value||'').trim();
   const goal=String(document.getElementById(`journal-session-goal-${caseId}`)?.value||'').trim();
-  const content=String(document.getElementById(`journal-session-content-${caseId}`)?.value||'').trim();
+  const content=counselingContentWithStageNotes(caseId,String(document.getElementById(`journal-session-content-${caseId}`)?.value||'').trim());
   const emotion=''; // 주요 이야기·정서는 상담내용으로 통합
   const intervention=String(document.getElementById(`journal-session-intervention-${caseId}`)?.value||'').trim();
   const result=String(document.getElementById(`journal-session-result-${caseId}`)?.value||'').trim();
@@ -761,6 +762,7 @@ function saveCounselingJournalSession(caseId,reservationId){
     counselingMotivation:motivation, motivation,
     risk, riskItems:risk, riskLevel, riskChecks, assessmentResults,
     goal, content, emotion, intervention, result, change, next,
+    stageNotes:counselingAidStageNotes(caseId),
     reviewStatus:'상담자 수정', sourceTypes:['상담일지 직접작성',...(assessmentResults?['심리평가센터 검사결과']:[])], aiGenerated:false,
     createdAt:new Date().toLocaleString('ko-KR'), updatedAt:new Date().toISOString()
   });
