@@ -2444,6 +2444,7 @@ function layout(content){return`<main class="min-h-screen bg-slate-100">
         ${sideNavButton('interpretation','🧠','심리평가센터','검사분석·AI 종합해석보고서')}
         <p class="px-3 pt-4 pb-1 text-[10px] font-extrabold tracking-wider text-slate-300">COUNSELING</p>
         ${sideNavButton('journal','📝','상담일지','상담 진행·회기 작성')}
+        <a href="/admin/protocols.html" target="_blank" rel="noopener" class="block rounded-xl px-4 py-3 text-sm font-extrabold text-emerald-800 hover:bg-emerald-50">상담기법 프로토콜<span class="mt-1 block text-[11px] font-normal text-slate-500">이론별 기법 · 별도 화면</span></a>
         ${sideNavButton('intake','👁','AI 모니터링','AI 결과상담 실시간 확인')}
         <p class="px-3 pt-4 pb-1 text-[10px] font-extrabold tracking-wider text-slate-300">CENTER</p>
         ${sideNavButton('settings','⚙','설정','백업·사용자 페이지')}
@@ -2461,7 +2462,7 @@ function layout(content){return`<main class="min-h-screen bg-slate-100">
               <button type="button" onclick="window.open('https://modumam-app.netlify.app/','_blank','noopener')" class="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-extrabold text-emerald-700">운영 앱</button>
             </div>
           </div>
-          <nav class="mt-4 flex gap-2 overflow-x-auto pb-1 lg:hidden">${navButton('dashboard','오늘 업무')}${navButton('clients','내담자')}${navButton('reservation','예약')}${navButton('interpretation','심리평가')}${navButton('journal','상담일지')}${navButton('intake','AI모니터링')}${navButton('settings','설정')}<button onclick="logout()" class="shrink-0 rounded-xl bg-rose-50 px-4 py-2 text-xs font-extrabold text-rose-600">로그아웃</button></nav>
+          <nav class="mt-4 flex gap-2 overflow-x-auto pb-1 lg:hidden">${navButton('dashboard','오늘 업무')}${navButton('clients','내담자')}${navButton('reservation','예약')}${navButton('interpretation','심리평가')}${navButton('journal','상담일지')}<a href="/admin/protocols.html" target="_blank" rel="noopener" class="shrink-0 rounded-xl border border-emerald-200 bg-white px-4 py-2 text-xs font-bold text-emerald-800">상담기법</a>${navButton('intake','AI모니터링')}${navButton('settings','설정')}<button onclick="logout()" class="shrink-0 rounded-xl bg-rose-50 px-4 py-2 text-xs font-extrabold text-rose-600">로그아웃</button></nav>
         </div>
       </header>
       <section class="p-4 sm:p-6 lg:p-8">${content}</section>
