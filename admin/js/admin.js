@@ -1128,9 +1128,9 @@ function markPaymentComplete(id){
       }
   );
 }
-function sendTestLinks(id){const r=state.reservations.find(x=>String(x.id)===String(id));if(!r)return;const ts={...(r.testStatuses||{})};requestedTests(r).forEach(t=>ts[t]=ts[t]&&ts[t]!=='미발송'?ts[t]:'발송완료');updateReservation(id,{status:'검사발송',testStatuses:ts,testLinksSentAt:new Date().toLocaleString()});}
-function markTestComplete(id){const r=state.reservations.find(x=>String(x.id)===String(id));if(!r)return;const ts={...(r.testStatuses||{})};requestedTests(r).forEach(t=>ts[t]='검사완료');updateReservation(id,{status:'검사완료',testStatuses:ts,testCompletedAt:new Date().toLocaleString()});}
-function markCounselingReady(id){updateReservation(id,{status:'상담준비',counselingReadyAt:new Date().toLocaleString()});}
+function sendTestLinks(id){const r=state.reservations.find(x=>String(x.id)===String(id));if(!r)return;const ts={...(r.testStatuses||{})};requestedTests(r).forEach(t=>ts[t]=ts[t]&&ts[t]!=='미발송'?ts[t]:'발송완료');return updateReservation(id,{status:'검사발송',testStatuses:ts,testLinksSentAt:new Date().toLocaleString()});}
+function markTestComplete(id){const r=state.reservations.find(x=>String(x.id)===String(id));if(!r)return;const ts={...(r.testStatuses||{})};requestedTests(r).forEach(t=>ts[t]='검사완료');return updateReservation(id,{status:'검사완료',testStatuses:ts,testCompletedAt:new Date().toLocaleString()});}
+function markCounselingReady(id){return updateReservation(id,{status:'상담준비',counselingReadyAt:new Date().toLocaleString()});}
 function isCounselingOnlyReservation(r){
   const category=String(r?.bookingCategory||'').toLowerCase();
   const program=programBaseName(r?.bookingProgram||r?.program||'');
@@ -2542,7 +2542,7 @@ function automationTaskCard(t){
 function nextTaskForReservation(r){
   return automatedTasks().find(t=>String(t.reservation.id)===String(r.id))||null;
 }
-function focusedNextTaskBlock(r){
+function focusedNextTaskBlock(r,integrated=false){
   const status=normalizeStatus(r.status);
   const id=JSON.stringify(String(r.id));
 
@@ -2550,7 +2550,12 @@ function focusedNextTaskBlock(r){
     ? `<button type="button" onclick='moveReservationToPreviousStage(${id})' class="rounded-xl border border-slate-300 bg-white px-4 py-3 text-xs font-extrabold text-slate-700">이전 단계·수정</button>`
     : '';
 
-  const wrap=(title,detail,buttons)=>`
+  const wrap=(title,detail,buttons)=>{
+    if(integrated){
+      const tools=buttons.replace(/<button\b[^>]*onclick='(?:window\.)?runNextAction\([^']*'[^>]*>[\s\S]*?<\/button>/g,'');
+      return `<div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3"><p class="text-xs font-bold text-slate-600">${title} · 다음 단계 버튼을 누르면 처리됩니다.</p><div class="flex flex-wrap gap-2">${tools}</div></div>`;
+    }
+    return `
     <div class="rounded-2xl border border-amber-100 bg-amber-50 p-3">
       <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
@@ -2561,6 +2566,7 @@ function focusedNextTaskBlock(r){
         <div class="flex flex-wrap gap-2">${buttons}${previousButton}</div>
       </div>
     </div>`;
+  };
 
   const counselingOnly=isCounselingOnlyReservation(r);
 
@@ -2677,7 +2683,41 @@ function focusedNextTaskBlock(r){
   return `<div class="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm font-bold text-slate-500">현재 단계에서 표시할 안내가 없습니다.</div>`;
 }
 
-function operationPipeline(r){const current=normalizeStatus(r.status);const steps=STATUS.filter(x=>!['예약취소','취소요청'].includes(x)&&(!isCounselingOnlyReservation(r)||!['검사발송','검사완료','결과업로드'].includes(x)));return `<div style="width:100%;overflow-x:auto;padding-bottom:2px"><div style="display:flex!important;flex-wrap:nowrap!important;gap:6px;width:100%;align-items:stretch">${steps.map(step=>{const done=statusReached(current,step),active=current===step;return `<div class="rounded-xl px-1.5 py-2 text-center text-[10px] font-bold ${active?'bg-slate-900 text-white border border-slate-900':done?'bg-emerald-50 text-emerald-700 border border-emerald-100':'bg-slate-50 text-slate-400 border border-slate-100'}" style="flex:1 1 0;min-width:0;white-space:nowrap">${done?'✓':'□'} ${step}</div>`}).join('')}</div></div>`;}
+function reservationWorkflowSteps(r){
+  return STATUS.filter(step=>!['예약취소','취소요청'].includes(step)&&(!isCounselingOnlyReservation(r)||!['검사발송','검사완료','결과업로드'].includes(step)));
+}
+const reservationStagePending=new Set();
+async function selectReservationWorkflowStage(id,stage){
+  const key=String(id);
+  if(reservationStagePending.has(key))return;
+  const reservation=state.reservations.find(row=>String(row.id)===key);
+  if(!reservation||['예약취소','취소요청'].includes(normalizeStatus(reservation.status)))return;
+  const steps=reservationWorkflowSteps(reservation),current=steps.indexOf(normalizeStatus(reservation.status)),target=steps.indexOf(stage);
+  if(current<0||target<0||target===current||target>current+1)return;
+  if(target<current&&!confirm(`${stage} 단계로 되돌리시겠습니까?`))return;
+  const original=structuredClone(reservation);
+  reservationStagePending.add(key);render();
+  try{
+    if(target===current+1)await runNextAction(id);
+    else await updateReservation(id,{status:stage,workflowUpdatedAt:new Date().toISOString()});
+    const updated=state.reservations.find(row=>String(row.id)===key);
+    const savedStage=normalizeStatus(updated?.status);
+    const paymentAndReady=isCounselingOnlyReservation(reservation)&&stage==='결제완료'&&savedStage==='상담준비';
+    if(savedStage!==stage&&!paymentAndReady)throw new Error('단계가 저장되지 않았습니다. 다시 확인해 주세요.');
+  }catch(error){
+    state.reservations=state.reservations.map(row=>String(row.id)===key?original:row);
+    alert(error?.message||'단계를 저장하지 못했습니다.');
+  }finally{reservationStagePending.delete(key);render();}
+}
+window.selectReservationWorkflowStage=selectReservationWorkflowStage;
+function operationPipeline(r){
+  const current=normalizeStatus(r.status),steps=reservationWorkflowSteps(r),position=steps.indexOf(current);
+  const locked=reservationStagePending.has(String(r.id))||['예약취소','취소요청'].includes(current);
+  return `<div><p class="mb-2 text-[11px] text-slate-500">다음 단계를 클릭하면 저장됩니다. 완료한 단계를 누르면 해당 단계로 되돌립니다.</p><div class="flex flex-wrap gap-1.5">${steps.map((step,index)=>{
+    const done=statusReached(current,step),active=current===step,disabled=locked||active||index>position+1;
+    return `<button type="button" data-reservation-id="${esc(String(r.id))}" data-stage="${esc(step)}" onclick="selectReservationWorkflowStage(this.dataset.reservationId,this.dataset.stage)" ${disabled?'disabled':''} ${active?'aria-current="step"':''} class="min-w-[85px] flex-1 rounded-xl border px-2 py-2 text-center text-[11px] font-bold disabled:cursor-default ${active?'border-slate-900 bg-slate-900 text-white':done?'border-emerald-100 bg-emerald-50 text-emerald-700':index===position+1?'border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50':'border-slate-100 bg-slate-50 text-slate-400'}">${done?'✓':'□'} ${step}</button>`;
+  }).join('')}</div>${focusedNextTaskBlock(r,true)}</div>`;
+}
 
 function caseIdFromReservation(res) {
   if (res.caseId) return res.caseId;

@@ -406,7 +406,7 @@ function reservationView(){
               <div>${renderReservationConsultationControls(r)}<select id="reservation-method-${esc(String(r.id))}" class="hidden" aria-hidden="true" tabindex="-1">${methodOptions}</select></div>
             </div>
 
-            <div class="mt-3">${focusedNextTaskBlock(r)}</div>
+
           </div>
         </div>
       </section>`}).join('')||empty('예약이 없습니다.')}
