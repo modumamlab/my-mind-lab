@@ -142,9 +142,28 @@ function deleteCaseSession(caseId, sessionId) {
 ========================================================= */
 // 상담이론 선택은 사례별로 보존하며 기존 AI 결과의 이론과 구분합니다.
 const COUNSELING_AID_THEORIES = ["인지행동치료(CBT)", "인간중심상담", "정신역동", "애착이론", "해결중심 단기상담", "현실치료", "게슈탈트", "아들러 개인심리학", "가족체계이론", "수용전념치료(ACT)", "변증법적 행동치료(DBT)", "통합적 사례개념화"];
+function counselingAidSessionNumber(caseId){
+  const input=document.getElementById('journal-session-number-'+caseId)?.value;
+  const draft=typeof loadCounselingJournalDraft==='function'?loadCounselingJournalDraft(caseId):null;
+  const sessions=load('modumam_case_sessions_'+caseId,[]).filter(row=>row.attendance!=='no-show');
+  const fallback=Math.max(0,...sessions.map((row,index)=>Number(row.sessionNumber)||index+1))+1;
+  const value=Number(input||draft?.sessionNumber||fallback);
+  return Number.isInteger(value)&&value>0?value:fallback;
+}
+function counselingAidStorageKey(caseId,number=counselingAidSessionNumber(caseId)){
+  return 'modumam_counseling_aid_'+caseId+'_session_'+number;
+}
+function loadCounselingAidForSession(caseId,fallback=null){
+  const number=counselingAidSessionNumber(caseId);
+  const aid=load(counselingAidStorageKey(caseId,number),null);
+  if(aid)return aid;
+  // Unscoped historical output must never appear as support for later sessions.
+  if(number===1)return load('modumam_counseling_aid_'+caseId,fallback);
+  return fallback;
+}
 function counselingAidTheory(caseId){
   const selected=load('modumam_counseling_aid_theory_'+caseId,'');
-  const previous=load('modumam_counseling_aid_'+caseId,{});
+  const previous=loadCounselingAidForSession(caseId,{});
   const value=selected||previous.theoreticalOrientation||'통합적 사례개념화';
   return COUNSELING_AID_THEORIES.includes(value)?value:'통합적 사례개념화';
 }
@@ -206,6 +225,8 @@ async function generateCounselingAid(caseId, mode='support') {
   const c = buildCases().find(item => item.caseId === caseId);
   if (!c || state.counselingAidLoading[caseId]) return;
 
+  const sessionNumber=counselingAidSessionNumber(caseId);
+  const aidStorageKey=counselingAidStorageKey(caseId,sessionNumber);
   const theoreticalOrientation=document.getElementById('aid-theory-'+caseId)?.value||counselingAidTheory(caseId);
   save('modumam_counseling_aid_theory_'+caseId,theoreticalOrientation);
   const activeReservation = counselingModeReservation();
@@ -227,18 +248,18 @@ async function generateCounselingAid(caseId, mode='support') {
   };
   currentNote.content=counselingContentWithStageNotes(caseId,currentNote.content);
   const f = c.formulation || {};
-  const reviewedRecentSessions=(c.sessions||[]).filter(s=>s.reviewStatus==='상담자 검토 완료');
+  const reviewedRecentSessions=(c.sessions||[]).filter(s=>s.attendance!=='no-show'&&(Number(s.sessionNumber)||0)<sessionNumber).sort((a,b)=>(Number(b.sessionNumber)||0)-(Number(a.sessionNumber)||0)||String(b.date||'').localeCompare(String(a.date||'')));
   const recentSessions = reviewedRecentSessions.slice(0, 5).map(s => ({
     date:s.date||'',
     sessionNumber:s.sessionNumber||'',
+    reviewStatus:s.reviewStatus||'검토 미완료',
     reason:s.reason||'',
     goal:s.goal||s.theme||'',
     emotion:s.emotion||'',
     content:s.content||'',
     result:s.result||s.change||'',
     change:s.result||s.change||'',
-    next:s.next||'',
-    reviewStatus:s.reviewStatus||''
+    next:s.next||''
   }));
   const tests = (c.tests || []).map(shortTestName);
   const intakeSummary = c.intake ? [c.intake.summary,c.intake.concern,c.intake.report,c.intake.content].filter(Boolean).join('\n') : '';
@@ -258,6 +279,8 @@ async function generateCounselingAid(caseId, mode='support') {
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({
         mode,
+        sessionNumber,
+        previousSessionNext:recentSessions[0]?.next||'',
         theoreticalOrientation,
         clientName:c.res.name,
         program:programBaseName(c.res.program),
@@ -277,7 +300,7 @@ async function generateCounselingAid(caseId, mode='support') {
     if(!response.ok || !data.aid) throw new Error(data.error||'AI 상담도우미 생성 실패');
     const normalized=Object.fromEntries(Object.entries(data.aid).map(([key,value])=>[key,key==='sessionSteps'?counselingAidSteps(value):counselingAidText(value)]));
     const aid={...normalized,theoreticalOrientation:data.aid.theoreticalOrientation||theoreticalOrientation,mode,source:data.sourceSummary||'',model:data.model||'',updatedAt:new Date().toLocaleString('ko-KR')};
-    save('modumam_counseling_aid_'+caseId,aid);
+    save(aidStorageKey,{...aid,sessionNumber});
     if(mode==='session_summary'){
       // 회기정리는 상담자가 입력한 주호소·동기·상담내용을 보존하고
       // 개입·결과·변화·다음 회기 계획만 자동 입력합니다.
@@ -315,7 +338,7 @@ async function generateCounselingSessionSummary(caseId){
 window.generateCounselingSessionSummary=generateCounselingSessionSummary;
 
 function saveCounselingAid(caseId) {
-  const previous=load('modumam_counseling_aid_'+caseId,{});
+  const previous=loadCounselingAidForSession(caseId,{});
   const steps=counselingAidSteps(previous.sessionSteps).map((step,index)=>Object.fromEntries(Object.entries(step).map(([key,value])=>[key,document.getElementById('aid-step-'+index+'-'+key+'-'+caseId)?.value??value])));
   const aid = {
     ...previous,
@@ -338,7 +361,7 @@ function saveCounselingAid(caseId) {
     aid.questions=counselingAidStepSummary(steps,['questions','followUp']);
     aid.intervention=counselingAidStepSummary(steps,['intervention','checks']);
   }
-  save('modumam_counseling_aid_' + caseId, aid);
+  save(counselingAidStorageKey(caseId), aid);
   if(typeof captureCounselingJournalDraft==='function') captureCounselingJournalDraft(caseId);
   alert('AI 상담도우미 메모가 저장되었습니다.');
   render();
@@ -346,7 +369,7 @@ function saveCounselingAid(caseId) {
 }
 
 function copyCounselingAid(caseId) {
-  const aid = load('modumam_counseling_aid_' + caseId, null);
+  const aid = loadCounselingAidForSession(caseId,null);
   if (!aid) { alert('먼저 AI 상담도우미를 생성해 주세요.'); return; }
   copyText(`AI 상담도우미 2.0\n\n[상담이론]\n${aid.theoreticalOrientation||'미지정'}\n\n[회기 진행 순서]\n${aid.sessionPlan||''}\n\n[현재 핵심 정서]\n${aid.emotion || ''}\n\n[오늘 상담 초점]\n${aid.focus || ''}\n\n[추천 질문]\n${aid.questions || ''}\n\n[권장 개입]\n${aid.intervention || ''}\n\n[상담결과]\n${aid.sessionResult || ''}\n\n[내담자의 변화]\n${aid.clientChange || ''}\n\n[강점·보호요인]\n${aid.strengths || ''}\n\n[주의할 점]\n${aid.caution || ''}\n\n[다음 회기 연결]\n${aid.nextPlan || ''}`);
 }

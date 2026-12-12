@@ -664,7 +664,7 @@ function counselingModeView(){
   const client=counselingModeClient(r)||{name:r.name,phone:r.phone,reservations:[r],intakes:[],reports:[],uploads:[],notes:[]};
   const caseData=counselingModeCase(r)||{caseId:caseIdFromReservation(r),tests:requestedTests(r),intake:null,formulation:{},sessions:[]};
   const draft=load(counselingModeDraftKey(r.id),{});
-  const aid=load('modumam_counseling_aid_'+caseData.caseId,null);
+  const aid=loadCounselingAidForSession(caseData.caseId,null);
   const tests=requestedTests(r).map(shortTestName);
   const started=r.counselingStartedAt?new Date(r.counselingStartedAt).toLocaleString('ko-KR'):new Date().toLocaleString('ko-KR');
   const sessionNumber=(caseData.sessions?.length||0)+1; // [FIX-20260715-JOURNAL-UI]
