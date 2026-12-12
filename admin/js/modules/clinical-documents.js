@@ -300,6 +300,14 @@ async function generateCounselingAid(caseId, mode='support') {
     if(!response.ok || !data.aid) throw new Error(data.error||'AI 상담도우미 생성 실패');
     const normalized=Object.fromEntries(Object.entries(data.aid).map(([key,value])=>[key,key==='sessionSteps'?counselingAidSteps(value):counselingAidText(value)]));
     const aid={...normalized,theoreticalOrientation:data.aid.theoreticalOrientation||theoreticalOrientation,mode,source:data.sourceSummary||'',model:data.model||'',updatedAt:new Date().toLocaleString('ko-KR')};
+    if(mode==='session_summary'){
+      const previous=load(aidStorageKey,null);
+      if(previous?.sessionSteps?.length){
+        aid.sessionSteps=previous.sessionSteps;
+        aid.sessionPlan=previous.sessionPlan||aid.sessionPlan;
+        aid.questions=previous.questions||aid.questions;
+      }
+    }
     save(aidStorageKey,{...aid,sessionNumber});
     if(mode==='session_summary'){
       // 회기정리는 상담자가 입력한 주호소·동기·상담내용을 보존하고
@@ -326,7 +334,7 @@ async function generateCounselingAid(caseId, mode='support') {
 
 
 async function generateCounselingSessionSummary(caseId){
-  const content=String(document.getElementById('journal-session-content-'+caseId)?.value||'').trim();
+  const content=counselingContentWithStageNotes(caseId,String(document.getElementById('journal-session-content-'+caseId)?.value||'').trim());
   if(!content){
     alert('먼저 상담내용을 입력해 주세요. 상담내용을 바탕으로 개입·결과·변화·다음 회기 계획을 정리합니다.');
     document.getElementById('journal-session-content-'+caseId)?.focus();

@@ -2415,9 +2415,19 @@ function sideNavButton(k,icon,label,sub=''){
 // RC3.2: 운영 중 일괄 초기화 기능은 제거했습니다. 예약 삭제/상태변경은 서버 원본에서 개별 처리합니다.
 function titleForMenu(){return({dashboard:'오늘 업무',clients:'내담자관리',reservation:'예약관리',interpretation:'심리평가센터',intake:'AI 모니터링',journal:'상담일지',counseling:'상담일지',settings:'설정'})[state.menu]||'오늘 업무'}
 function todayDisplayLabel(){try{return new Intl.DateTimeFormat('ko-KR',{year:'numeric',month:'long',day:'numeric',weekday:'long'}).format(new Date())}catch(e){return new Date().toLocaleDateString('ko-KR')}}
+function toggleAdminSidebar(){
+  const sidebar=document.getElementById('admin-sidebar');
+  const button=document.getElementById('admin-sidebar-toggle');
+  if(!sidebar||!button)return;
+  const hidden=sidebar.classList.contains('lg:flex');
+  sidebar.classList.toggle('lg:flex',!hidden);
+  button.textContent=hidden?'☰ 메뉴 보기':'☰ 메뉴 숨기기';
+  button.setAttribute('aria-expanded',String(!hidden));
+  try{localStorage.setItem('modumam_sidebar_hidden',JSON.stringify(hidden));}catch(_){ }
+}
 function layout(content){return`<main class="min-h-screen bg-slate-100">
   <div class="lg:flex lg:min-h-screen">
-    <aside class="hidden lg:flex lg:w-64 xl:w-72 lg:shrink-0 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white lg:sticky lg:top-0 lg:h-screen">
+    <aside id="admin-sidebar" class="hidden ${load('modumam_sidebar_hidden',false)?'':'lg:flex'} lg:w-64 xl:w-72 lg:shrink-0 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white lg:sticky lg:top-0 lg:h-screen">
       <div class="border-b border-slate-100 px-5 py-6">
         <p class="text-[11px] font-extrabold text-emerald-700">MODUMAM-LAB</p>
         <h1 class="mt-1 text-xl font-extrabold text-slate-950">상담운영센터 2.0</h1>
@@ -2444,7 +2454,7 @@ function layout(content){return`<main class="min-h-screen bg-slate-100">
       <header class="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div class="px-4 py-4 sm:px-6 lg:px-8">
           <div class="flex items-center justify-between gap-4">
-            <div><p class="text-[11px] font-extrabold text-emerald-700">상담운영센터 2.0 · BUILD 20260909-ADMIN-NORMALIZED-V4</p><h2 class="text-xl font-extrabold text-slate-950 sm:text-2xl">${titleForMenu()}</h2><p class="mt-1 hidden text-xs text-slate-400 sm:block">${todayDisplayLabel()}</p></div>
+            <div><button id="admin-sidebar-toggle" type="button" onclick="toggleAdminSidebar()" aria-controls="admin-sidebar" aria-expanded="${!load('modumam_sidebar_hidden',false)}" class="mb-2 hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 lg:inline-flex">${load('modumam_sidebar_hidden',false)?'☰ 메뉴 보기':'☰ 메뉴 숨기기'}</button><p class="text-[11px] font-extrabold text-emerald-700">상담운영센터 2.0 · BUILD 20260909-ADMIN-NORMALIZED-V4</p><h2 class="text-xl font-extrabold text-slate-950 sm:text-2xl">${titleForMenu()}</h2><p class="mt-1 hidden text-xs text-slate-400 sm:block">${todayDisplayLabel()}</p></div>
             <div class="hidden sm:flex items-center gap-2">
               <button type="button" onclick="window.open('https://modumam-lab.netlify.app/','_blank','noopener')" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-extrabold text-slate-700">홈페이지</button>
               <button type="button" onclick="window.open('http://localhost:5174/','mmlUserAppPreview','width=430,height=900,resizable=yes,scrollbars=yes')" class="rounded-xl bg-slate-900 px-3 py-2 text-xs font-extrabold text-white">사용자 앱 · 수정 확인</button>
