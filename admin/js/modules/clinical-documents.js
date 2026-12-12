@@ -337,7 +337,7 @@ async function generateCounselingSessionSummary(caseId){
   const content=counselingContentWithStageNotes(caseId,String(document.getElementById('journal-session-content-'+caseId)?.value||'').trim());
   if(!content){
     alert('먼저 상담내용을 입력해 주세요. 상담내용을 바탕으로 개입·결과·변화·다음 회기 계획을 정리합니다.');
-    document.getElementById('journal-session-content-'+caseId)?.focus();
+    focusCounselingJournalContent(caseId);
     return;
   }
   if(typeof captureCounselingJournalDraft==='function') captureCounselingJournalDraft(caseId);
