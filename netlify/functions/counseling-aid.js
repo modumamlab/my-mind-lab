@@ -106,6 +106,14 @@ ${clean(JSON.stringify(body.currentNote||{}),9000)||'입력 없음'}\n`;
   }
 
   return `${shared}
+${mode==='next_session_plan'?`이번 요청은 저장된 회기의 다음회기 메모를 바탕으로 하는 다음 상담계획입니다.
+가장 중요한 근거인 다음회기 메모: ${clean(body.nextSessionSource?.next,6000)}
+근거 회기: ${clean(body.nextSessionSource?.date,30)} / ${clean(body.nextSessionSource?.sessionNumber,30)}회기
+메모의 각 주제를 다음 상담의 목표·진행순서·질문·개입에 구체적으로 연결하세요. 이전 상담내용은 맥락으로만 사용하세요.
+메모의 휴식·미래계획·과거 경험 등은 내담자와 의미와 현재 필요를 확인할 탐색 주제이며, 확정된 처방이나 이미 실행한 행동으로 서술하지 마세요.
+특정 기억이나 답변을 유도하지 말고, 미해결 과거의 탐색은 내담자의 동의와 현재 안정 상태를 확인한 뒤 선택할 수 있도록 제안하세요.
+실제로 관찰한 정서나 변화로 추정하지 마세요. sessionResult와 clientChange는 빈 문자열로 반환하세요.
+`:''}
 지금 단계는 상담 전·상담 중 "상담 보조"입니다.
 특히 내담자 정보(clientInfo), 주호소문제(complaint), 상담동기(motivation)를 중심으로 상담자가 무엇을 탐색하고 어떻게 질문할지 제안하세요.
 상담내용이 아직 없어도 정상입니다. 결과나 변화를 미리 단정하지 마세요.

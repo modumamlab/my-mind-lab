@@ -1096,3 +1096,32 @@ const TEST_INTERPRETATION_SCALES={
     {key:'inconsistency',label:'비일관성',meaning:'상황이나 기분에 따라 양육 기준과 반응이 달라지는 정도'}
   ]
 };
+
+function nextSessionPlanKey(caseId,session,index){return 'modumam_next_session_plan_'+caseId+'_'+String(session.id??('legacy-'+index));}
+function renderNextSessionPlanSupport(c,session,index){
+  if(!String(session.next||'').trim()||session.attendance==='no-show')return '';
+  const key=nextSessionPlanKey(c.caseId,session,index),plan=load(key,null),pending=Boolean(state.nextSessionPlanLoading?.[key]);
+  const text=value=>esc(counselingAidText(value));
+  const stale=plan&&plan.sourceNext!==session.next;
+  return `<section class="mt-4 rounded-2xl border border-purple-200 bg-white p-4"><div class="flex flex-wrap items-center justify-between gap-2"><div><p class="text-sm font-extrabold text-purple-800">다음 회기 상담계획 지원</p><p class="mt-1 text-xs text-slate-500">이 기록의 다음회기 메모를 중심으로 상담 목표·질문·개입을 제안합니다.</p></div><button type="button" data-case-id="${esc(c.caseId)}" data-session-id="${esc(String(session.id??''))}" data-session-index="${index}" onclick="generateNextSessionPlan(this.dataset.caseId,this.dataset.sessionId,Number(this.dataset.sessionIndex))" ${pending?'disabled':''} class="rounded-xl bg-purple-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">${pending?'계획 생성 중…':plan?'상담계획 다시 생성':'다음 회기 상담계획 생성'}</button></div>${stale?'<p class="mt-2 text-xs font-bold text-amber-700">다음회기 메모가 변경되었습니다. 계획을 다시 생성해 주세요.</p>':''}${plan?`<div class="mt-3 space-y-3"><p class="whitespace-pre-wrap text-sm font-bold text-purple-800">${text(plan.focus)}</p>${counselingAidSteps(plan.sessionSteps).map((step,i)=>`<article class="rounded-xl bg-purple-50/60 p-3"><h5 class="text-sm font-extrabold">${i+1}. ${text(step.title)}</h5>${[['목표',step.goal],['추천 질문',step.questions],['후속 질문',step.followUp],['개입 방법',step.intervention],['확인·조정',step.checks]].filter(([,v])=>v).map(([label,value])=>`<p class="mt-2 whitespace-pre-wrap text-sm leading-6"><b>${label}</b> · ${text(value)}</p>`).join('')}</article>`).join('')}<p class="whitespace-pre-wrap text-xs text-slate-600">${text(plan.caution)}</p><p class="text-[11px] text-slate-500">상담 전 제안이며 실제 시행·결과 기록과 별도로 저장됩니다. ${text(plan.updatedAt)}</p></div>`:''}</section>`;
+}
+async function generateNextSessionPlan(caseId,recordId,index){
+  const c=buildCases().find(item=>String(item.caseId)===String(caseId));
+  const session=recordId?c?.sessions.find(s=>String(s.id)===String(recordId)):c?.sessions[index];
+  if(!session||session.attendance==='no-show'||!String(session.next||'').trim()){alert('다음회기 내용이 있는 상담기록을 선택해 주세요.');return;}
+  const key=nextSessionPlanKey(caseId,session,index);
+  state.nextSessionPlanLoading=state.nextSessionPlanLoading||{};
+  if(state.nextSessionPlanLoading[key])return;
+  const sourceNext=session.next;
+  const theoreticalOrientation=counselingAidTheory(caseId);
+  const payload={mode:'next_session_plan',clientName:c.res.name,program:programBaseName(c.res.program),counselingMethod:session.counselingMethod||c.res.type,theoreticalOrientation,nextSessionSource:{date:session.date,sessionNumber:session.sessionNumber,next:sourceNext},currentNote:{clientInfo:session.clientInfo||'',complaint:session.complaint||session.reason||'',motivation:session.motivation||session.counselingMotivation||'',content:session.content||'',result:session.result||'',change:session.change||'',next:sourceNext},recentSessions:[],tests:[],formulation:{}};
+  if(typeof captureCounselingJournalDraft==='function'&&document.getElementById('journal-session-form-'+caseId))captureCounselingJournalDraft(caseId);
+  state.nextSessionPlanLoading[key]=true;render();
+  try{
+    const response=await fetch('/.netlify/functions/counseling-aid',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const data=await response.json();
+    if(!response.ok||!data.aid||!counselingAidSteps(data.aid.sessionSteps).length)throw new Error(data.error||'다음 회기 상담계획을 생성하지 못했습니다.');
+    save(key,{...data.aid,sessionSteps:counselingAidSteps(data.aid.sessionSteps),sourceNext,sourceSessionId:session.id??null,theoreticalOrientation,updatedAt:new Date().toLocaleString('ko-KR')});
+  }catch(error){alert(error?.message||'상담계획 생성에 실패했습니다. 기존 계획은 유지됩니다.');}
+  finally{state.nextSessionPlanLoading[key]=false;render();}
+}
