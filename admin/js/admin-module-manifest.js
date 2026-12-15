@@ -75,13 +75,13 @@ console.info('[MML] ADMIN-MODULE-MANIFEST-260725-STEP25 loaded');
     },
     {
       id:'outcomes-workspace',
-      src:'./js/modules/outcomes-workspace.js?v=20261215-summary-transcript-v4',
+      src:'./js/modules/outcomes-workspace.js?v=20261215-summary-transcript-v5',
       required:true,
       dependsOn:['data-store']
     },
     {
       id:'clinical-documents',
-      src:'./js/modules/clinical-documents.js?v=20261215-summary-transcript-v4',
+      src:'./js/modules/clinical-documents.js?v=20261215-summary-transcript-v5',
       required:true,
       dependsOn:['data-store','print-engine']
     },
