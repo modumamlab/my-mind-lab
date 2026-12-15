@@ -106,6 +106,7 @@ JSON만 반환하세요.
   "summary":"회기 전체 흐름 요약",
   "goal":"${sessionNumber}회기의 핵심 목표 또는 중심 주제",
   "content":"주요 호소·정서·사고·행동·상담자 개입을 구분한 기록",
+  "intervention":"축어록에 실제로 확인되는 상담자의 질문·반영·개입. 확인되지 않으면 빈 문자열",
   "change":"정서·인지·행동 변화와 회기 말 반응",
   "task":"실제로 합의된 실천과제",
   "next":"다음 회기 목표·추가 확인·안전 확인 필요 여부"
@@ -226,7 +227,7 @@ export const handler=async(event)=>{
       return jsonResponse({error:'AI 회기기록 결과 형식을 읽지 못했습니다. 다시 시도해 주세요.'},502);
     }
 
-    const fields=['summary','goal','content','change','task','next'];
+    const fields=['summary','goal','content','intervention','change','task','next'];
     const note=Object.fromEntries(
       fields.map(key=>[key,clean(parsed[key],14000)])
     );
