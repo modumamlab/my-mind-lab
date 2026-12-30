@@ -5583,8 +5583,8 @@ if (userAge === 'parent') {
                                             <span className="text-xs font-bold text-slate-400">STEP 1</span>
                                         </div>
                                         <h3 className="text-lg font-extrabold text-slate-900">AI 마음리포트</h3>
-                                        <p className="mt-1 text-xs font-bold text-indigo-600">약 30초</p>
-                                        <p className="mt-4 text-sm text-slate-500 leading-relaxed">지금의 마음을 짧게 적고 현재 마음의 신호를 빠르게 알아차립니다.</p>
+                                        <p className="mt-1 text-xs font-bold text-indigo-600">하루 한 번 · 카드 선택</p>
+                                        <p className="mt-4 text-sm text-slate-500 leading-relaxed">지금 마음이 가는 카드를 고르면, AI가 선택한 카드를 바탕으로 마음을 돌아볼 수 있는 리포트를 전해드립니다.</p>
                                         <span className="mt-5 inline-flex text-sm font-bold text-indigo-600">시작하기 →</span>
                                     </button>
 
