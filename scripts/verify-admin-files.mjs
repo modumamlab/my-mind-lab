@@ -4,6 +4,11 @@ import { resolve } from 'node:path';
 const root=process.cwd();
 const required=[
   'admin/index.html',
+  'admin/js/modules/admin-auth.js',
+  'admin/js/modules/journal-store.js',
+  'netlify/functions/admin-session.js',
+  'netlify/functions/journal-api.js',
+  'netlify/lib/admin-auth.cjs',
   'admin/js/admin-module-manifest.js',
   'admin/js/admin-bootstrap.js',
   'admin/js/admin.js',

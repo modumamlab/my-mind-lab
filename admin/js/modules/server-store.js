@@ -46,7 +46,7 @@ console.info('[MML] SERVER-STORE-MODULE-V37.4-LOCAL-FALLBACK loaded');
   }
 
   function requestHeaders(extra={}){
-    const result={'Content-Type':'application/json','X-MML-Admin-Password':(global.MML_ADMIN_PASSWORD||'modumam2026'),...extra};
+    const result={'Content-Type':'application/json',...global.MMLAdminAuth?.headers(),...extra};
     const key=apiKey();
     if(key) result['X-MML-API-Key']=key;
     return result;

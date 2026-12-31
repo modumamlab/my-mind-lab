@@ -212,13 +212,13 @@ console.info('[MML] DATA-STORE-MODULE-V37.3-NO-QUEUE loaded');
   function cleanupLegacyStorage(){
     try{
       localStorage.removeItem(AUDIT_KEY);
-      localStorage.removeItem('modumam_reports_backup');
+      // Preserve existing backup data.
       localStorage.removeItem('modumam_server_sync_queue');
       localStorage.removeItem('modumam_server_sync_queue_v36');
       localStorage.removeItem('modumam_server_sync_queue_v37');
       const keys=[];
       for(let i=0;i<localStorage.length;i++)keys.push(localStorage.key(i));
-      keys.filter(key=>String(key||'').startsWith(BACKUP_PREFIX)).forEach(key=>localStorage.removeItem(key));
+      // Historical backups are retained for recovery.
     }catch(error){console.warn('[MML DataStore] 구형 저장 데이터 정리 실패',error);}
   }
 

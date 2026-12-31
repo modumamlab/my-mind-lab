@@ -27,7 +27,7 @@ console.info('[MML] STORAGE-QUOTA-GUARD-V1 loaded');
   function cleanup(){
     compactPublications();
     DISPOSABLE.slice(1).forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});
-    removeBackups();
+    // Preserve historical backups; storage pressure must not erase clinical records.
   }
   const nativeSetItem=Storage.prototype.setItem;
   if(!Storage.prototype.__mmlQuotaGuard){

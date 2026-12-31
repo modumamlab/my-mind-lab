@@ -202,8 +202,9 @@ function saveCounselingAidStageNote(caseId,index,title,value){
   const draft=loadCounselingJournalDraft(caseId)||{};
   draft.stageNotes={...(draft.stageNotes||{}),[index]:{title,text:String(value)}};
   draft.updatedAt=new Date().toISOString();
+  window.MMLJournalStore?.setDraft(caseId,draft);
   try{localStorage.setItem(counselingJournalDraftKey(caseId),JSON.stringify(draft));}
-  catch(error){alert('단계 메모를 저장하지 못했습니다. 회기기록을 저장하기 전에 메모를 복사해 주세요.');}
+  catch(error){if(!window.MMLJournalStore)alert('단계 메모를 저장하지 못했습니다. 회기기록을 저장하기 전에 메모를 복사해 주세요.');}
 }
 function counselingAidStageNotesText(caseId){
   return Object.values(counselingAidStageNotes(caseId)).filter(note=>String(note.text||'').trim()).map(note=>note.title+'\n'+note.text.trim()).join('\n\n');

@@ -1,0 +1,8 @@
+const crypto = require('node:crypto');
+const configuredPassword = () => {const value=String(process.env.MML_RESERVATION_ADMIN_PASSWORD||'');return value.length>=12?value:'';};
+function equal(a,b){const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y);}
+function signingKey(){const password=configuredPassword();if(!password)throw new Error('ADMIN_AUTH_NOT_CONFIGURED');return crypto.createHmac('sha256',process.env.MML_ADMIN_SESSION_SECRET||password).update(password).digest();}
+function issueSession(){const expiresAt=Date.now()+8*60*60*1000;const payload=Buffer.from(JSON.stringify({role:'admin',exp:expiresAt,nonce:crypto.randomBytes(16).toString('hex')})).toString('base64url');const signature=crypto.createHmac('sha256',signingKey()).update(payload).digest('base64url');return {token:payload+'.'+signature,expiresAt};}
+function validSession(event){try{const header=event.headers?.authorization||event.headers?.Authorization||'';const [payload,signature,...extra]=header.replace(/^Bearer /i,'').split('.');if(!payload||!signature||extra.length)return false;const expected=crypto.createHmac('sha256',signingKey()).update(payload).digest('base64url');if(!equal(signature,expected))return false;const data=JSON.parse(Buffer.from(payload,'base64url').toString());return data.role==='admin'&&Number(data.exp)>Date.now();}catch(_){return false;}}
+function adminAuthorized(event){if(validSession(event))return true;const expected=configuredPassword();const supplied=event.headers?.['x-mml-admin-password']||event.headers?.['X-MML-Admin-Password']||'';return Boolean(expected&&supplied&&equal(expected,supplied));}
+module.exports={configuredPassword,equal,issueSession,validSession,adminAuthorized};

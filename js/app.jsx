@@ -4179,17 +4179,16 @@ const userText = pendingInput;
                 window.location.href = './admin/index.html';
             };
 
-            const submitAdminLogin = (e) => {
+            const submitAdminLogin = async (e) => {
                 e.preventDefault();
-                if (adminPassword === "modumam2026") {
-                    setIsAdmin(true);
-                    window.location.href = './admin/index.html';
-                    setIsAdminLoginOpen(false);
+                try {
+                    const response=await fetch('/.netlify/functions/admin-session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:adminPassword})});
+                    const data=await response.json();
+                    if(!response.ok||!data.token)throw new Error(data.error||'로그인에 실패했습니다.');
+                    sessionStorage.setItem('modumam_admin_session_v1',JSON.stringify({token:data.token,expiresAt:data.expiresAt}));
                     setAdminPassword('');
-                    setAdminLoginError('');
-                    return;
-                }
-                setAdminLoginError("비밀번호가 맞지 않습니다.");
+                    window.location.href='./admin/index.html';
+                }catch(error){setAdminPassword('');setAdminLoginError(error.message||'로그인에 실패했습니다.');}
             };
 
             useEffect(() => {

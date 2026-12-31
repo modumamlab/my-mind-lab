@@ -1,4 +1,4 @@
-const ADMIN_PASSWORD = 'modumam2026';
+// Administrator credentials are verified only by the server.
 console.info('[MML] BUILD 20260904-RC3.40-JTCI-MMPI-PROFILE-SYNC loaded');
 const TEST_PRICES={'TCI':20000,'JTCI':20000,'MMPI-2':25000,'MMPI-A':25000,'PAI':20000,'PAT-2':15000,'PAT':15000,'STS':15000,'K-CDI':10000,'행동관찰':15000};
 function testPrice(value){const t=String(value||'').toUpperCase();if(t.includes('MMPI-A'))return TEST_PRICES['MMPI-A'];if(t.includes('MMPI-2')||t.includes('MMPI2'))return TEST_PRICES['MMPI-2'];if(t.includes('JTCI'))return TEST_PRICES.JTCI;if(t.includes('TCI'))return TEST_PRICES.TCI;if(t.includes('PAI'))return TEST_PRICES.PAI;if(t.includes('PAT'))return TEST_PRICES['PAT-2'];if(t.includes('STS'))return TEST_PRICES.STS;if(t.includes('K-CDI')||t.includes('KCDI'))return TEST_PRICES['K-CDI'];if(String(value||'').includes('행동관찰'))return TEST_PRICES['행동관찰'];return 0;}
@@ -93,11 +93,12 @@ async function replaceIndexedReservations(rows){
   db.close();
 }
 
-let state={counselingJournalTab:'sessions',selectedJournalCaseId:'',activeJournalSessionCaseId:'',activeJournalReservationId:'',authed:sessionStorage.getItem('modumam_admin_auth')==='true',menu:'dashboard',memberSearch:'',memberStatus:'전체',selectedClientKey:'',memberTab:'profile',counselingModeId:'',password:'',loginError:'',loginLockedUntil:Number(sessionStorage.getItem('modumam_admin_locked_until')||0),loginFailCount:Number(sessionStorage.getItem('modumam_admin_fail_count')||0),reservations:[],clients:load('modumam_clients',[]),intakes:load('modumam_intake_summaries',[]),reports:(window.MMLReportStore?.loadAll?.()||load('modumam_reports',[])),resultUploads:load('modumam_test_result_uploads',[]),reportForm:emptyReportForm(),reportEditingId:null,reportDraftLoading:false,caseDraftLoading:{},counselingPlanLoading:{},supervisionLoading:{},recordQualityLoading:{},clinicalCaseReportLoading:{},clinicalTimelineLoading:{},clinicalDssLoading:{},terminationDraftLoading:{},counselingAidLoading:{},testInterpretationLoading:false,testExtractionLoading:false,interpretationSource:null,testInterpretations:load('modumam_test_interpretations',[]),interpretationForm:{reservationId:'',testType:'STS',scales:{}},interpretationDraft:null,assessmentAnalyses:load('modumam_assessment_analyses',[]),assessmentReservationId:'',assessmentLoading:{},integratedReportLoading:false,integratedReportDraft:null,assessmentReportDrafts:(window.MMLReportStore?.loadDrafts?.()||load('modumam_assessment_report_drafts',[])),assessmentCrossLoading:false,assessmentCrossDraft:null,assessmentCrossAnalyses:load('modumam_assessment_cross_analyses',[]),aiResultCounselingRecords:load('modumam_ai_result_counseling_records',[]),reservationDbCount:0,reservationServerCount:0,legacyReservationServerCount:0,appReservationServerCount:0,reservationSyncError:''};
+let state={counselingJournalTab:'sessions',selectedJournalCaseId:'',activeJournalSessionCaseId:'',activeJournalReservationId:'',authed:Boolean(window.MMLAdminAuth?.hasSession()),menu:'dashboard',memberSearch:'',memberStatus:'전체',selectedClientKey:'',memberTab:'profile',counselingModeId:'',password:'',loginError:'',loginLockedUntil:Number(sessionStorage.getItem('modumam_admin_locked_until')||0),loginFailCount:Number(sessionStorage.getItem('modumam_admin_fail_count')||0),reservations:[],clients:load('modumam_clients',[]),intakes:load('modumam_intake_summaries',[]),reports:(window.MMLReportStore?.loadAll?.()||load('modumam_reports',[])),resultUploads:load('modumam_test_result_uploads',[]),reportForm:emptyReportForm(),reportEditingId:null,reportDraftLoading:false,caseDraftLoading:{},counselingPlanLoading:{},supervisionLoading:{},recordQualityLoading:{},clinicalCaseReportLoading:{},clinicalTimelineLoading:{},clinicalDssLoading:{},terminationDraftLoading:{},counselingAidLoading:{},testInterpretationLoading:false,testExtractionLoading:false,interpretationSource:null,testInterpretations:load('modumam_test_interpretations',[]),interpretationForm:{reservationId:'',testType:'STS',scales:{}},interpretationDraft:null,assessmentAnalyses:load('modumam_assessment_analyses',[]),assessmentReservationId:'',assessmentLoading:{},integratedReportLoading:false,integratedReportDraft:null,assessmentReportDrafts:(window.MMLReportStore?.loadDrafts?.()||load('modumam_assessment_report_drafts',[])),assessmentCrossLoading:false,assessmentCrossDraft:null,assessmentCrossAnalyses:load('modumam_assessment_cross_analyses',[]),aiResultCounselingRecords:load('modumam_ai_result_counseling_records',[]),reservationDbCount:0,reservationServerCount:0,legacyReservationServerCount:0,appReservationServerCount:0,reservationSyncError:''};
 const REPORT_TEST_OPTIONS=['TCI','JTCI','MMPI-2','PAI','SCT','HTP','STS','PAT','K-CDI','PHQ-9','GAD-7'];
 function sanitizeReportTests(value){const raw=Array.isArray(value)?value:String(value||'').split(/[,·]/);return [...new Set(raw.map(x=>String(x||'').trim()).filter(x=>REPORT_TEST_OPTIONS.includes(x)))]}
 function emptyReportForm(){return{reservationId:'',clientName:'',phone:'',program:'개별 심리검사',testType:'TCI',selectedTests:['TCI'],title:'',summary:'',mindProfile:'',individualTests:'',emotionState:'',thinkingRelationship:'',stressDaily:'',plan:'',strength:'',caution:'',reportType:'summaryReport',summaryReport:true,status:'작성중',approvedForClient:false}}
 function load(k,f,options={}){
+  if(String(k).startsWith('modumam_case_sessions_')&&window.MMLJournalStore)return window.MMLJournalStore.read(String(k).slice('modumam_case_sessions_'.length),f||[]);
   if(window.MMLDataStore) return window.MMLDataStore.read(k,f,options);
   try{const s=localStorage.getItem(k);return s?JSON.parse(s):f}catch(e){return f}
 }
@@ -116,7 +117,7 @@ async function fetchReservationSource(url,label){
   try{
     const response=await fetch(url,{
       method:'GET',
-      headers:{'X-MML-Admin-Password':ADMIN_PASSWORD},
+      headers:{...window.MMLAdminAuth.headers()},
       cache:'no-store'
     });
     const body=await response.json().catch(()=>({}));
@@ -154,7 +155,7 @@ async function putReservationSource(url,list,label){
       method:'PUT',
       headers:{
         'Content-Type':'application/json',
-        'X-MML-Admin-Password':ADMIN_PASSWORD
+        ...window.MMLAdminAuth.headers()
       },
       body:JSON.stringify({reservations:list})
     });
@@ -186,7 +187,7 @@ async function deleteAppReservationCanonical(reservation){
     urls.push(`${APP_RESERVATION_PRODUCTION_API}&id=${encodeURIComponent(appId)}`);
   }
   for(const url of [...new Set(urls)]){
-    const response=await fetch(url,{method:'DELETE',headers:{'X-MML-Admin-Password':ADMIN_PASSWORD},cache:'no-store'});
+    const response=await fetch(url,{method:'DELETE',headers:{...window.MMLAdminAuth.headers()},cache:'no-store'});
     const body=await response.json().catch(()=>({}));
     if(response.status===404)continue;
     if(!response.ok || body?.ok!==true)throw new Error(body?.error||`앱 예약 삭제 실패 (${response.status})`);
@@ -200,7 +201,7 @@ async function saveReservationCanonical(reservation){
   }
   const response=await fetch(LEGACY_RESERVATION_SERVER_API,{
     method:'POST',
-    headers:{'Content-Type':'application/json','X-MML-Admin-Password':ADMIN_PASSWORD},
+    headers:{'Content-Type':'application/json',...window.MMLAdminAuth.headers()},
     cache:'no-store',
     body:JSON.stringify({reservation})
   });
@@ -221,7 +222,7 @@ async function saveReservationCanonical(reservation){
       try{
         const appResponse=await fetch(url,{
           method:'PATCH',
-          headers:{'Content-Type':'application/json','X-MML-Admin-Password':ADMIN_PASSWORD},
+          headers:{'Content-Type':'application/json',...window.MMLAdminAuth.headers()},
           cache:'no-store',
           body:JSON.stringify({reservation:saved})
         });
@@ -249,6 +250,7 @@ function appendAuditLog(action,key,detail=''){
   }catch(e){}
 }
 function save(k,v,options={}){
+  if(String(k).startsWith('modumam_case_sessions_')&&window.MMLJournalStore)return window.MMLJournalStore.write(String(k).slice('modumam_case_sessions_'.length),v);
   try{
     if(k==='modumam_reports'&&window.MMLReportStore?.saveAll){
       // 보고서 본문은 MMLReportStore(IndexedDB)의 단일 경로로만 저장합니다.
@@ -407,7 +409,7 @@ async function refreshSharedOperatingData(showMessage=false){
     return reservationRefreshPromise;
   }
   reservationRefreshPromise=(async()=>{
-    await Promise.all([loadServerReservations(),hydrateAssessmentOperatingData()]);
+    await Promise.all([loadServerReservations(),hydrateAssessmentOperatingData(),window.MMLJournalStore?.sync()]);
     syncSharedOperatingData();
     if(showMessage){
       if(state.reservationSyncError){
@@ -722,58 +724,28 @@ window.openTodayTaskPage=openTodayTaskPage;
 
 /* =========================================================
    관리자 로그인 보안
-   - 비밀번호: ADMIN_PASSWORD 값 수정
-   - 5회 실패 시 30초 잠금
-   - 브라우저 세션 동안 로그인 유지
+   - 비밀번호: Netlify 서버 환경변수에서 설정
+   - 서버에서 반복 실패 제한
+   - 만료되는 관리자 세션 사용
 ========================================================= */
 
 
 
 
-function login(e){
+async function login(e){
   e?.preventDefault?.();
-  const now=Date.now();
-  if(state.loginLockedUntil && now<state.loginLockedUntil){
-    state.loginError='잠시 후 다시 시도해 주세요.';
-    render();
-    return false;
-  }
-
-  const input=String(state.password||'').trim();
-  const validPassword=ADMIN_PASSWORD;
-
-  if(input===validPassword){
-    state.authed=true;
-    state.loginError='';
-    state.loginAttempts=0;
-    state.loginLockedUntil=0;
-    try{ sessionStorage.setItem('modumam_admin_authed','1'); }catch(e){}
-    render();
-    // 로그인 후 서버의 최신 예약 원본을 한 번 조회합니다.
-    Promise.resolve()
-      .then(()=>refreshSharedOperatingData(false))
-      .catch(error=>{
-        console.error('[예약 서버 초기 조회 실패]',error);
-      });
-    /*
-    Promise.resolve().then(()=>refreshSharedOperatingData(false)).catch(error=>{
-      console.warn('[예약 초기 동기화 실패]',error);
-    });
-    */
-    return true;
-  }
-
-  state.authed=false;
-  state.loginAttempts=Number(state.loginAttempts||0)+1;
-  state.loginError='비밀번호가 올바르지 않습니다.';
-  if(state.loginAttempts>=5){
-    state.loginLockedUntil=Date.now()+30*1000;
-    state.loginAttempts=0;
-  }
-  render();
+  if(state.loginPending)return false;
+  state.loginPending=true;state.loginError='로그인 확인 중…';
+  const password=String(state.password||'');state.password='';
+  try{
+    await window.MMLAdminAuth.login(password);
+    state.authed=true;state.loginError='';render();
+    await refreshSharedOperatingData(false);
+  }catch(error){state.authed=false;state.loginError=error.message||'로그인에 실패했습니다.';}
+  finally{state.loginPending=false;state.password='';render();}
   return false;
 }
-function logout(){sessionStorage.removeItem('modumam_admin_auth');state.authed=false;state.password='';state.loginError='';render()}
+function logout(){window.MMLAdminAuth.logout();state.authed=false;state.password='';state.loginError='';render();}
 // [MOD-20260713-ADMIN-STATUS-HISTORY]
 // 예약 진행상태가 바뀌면 회원 화면에서 확인할 수 있도록 변경 이력과 읽지 않은 알림을 저장합니다.
 async function updateReservation(id,patch){
@@ -1000,7 +972,7 @@ async function createDirectGuestAccess(){
     // 간편접속 이용자는 운영 사용자 앱에서 조회하므로 항상 운영 app-assessment-api에 저장합니다.
     // 특히 localhost:8888 관리자에서 생성해도 로컬 Blob에만 저장되지 않도록 운영 API를 직접 사용합니다.
     const directGuestApi=APP_RESERVATION_PRODUCTION_API.replace('?admin=1','');
-    const response=await fetch(directGuestApi,{method:'POST',headers:{'Content-Type':'application/json','X-MML-Admin-Password':ADMIN_PASSWORD},body:JSON.stringify({action:'admin-direct-guest',name,phone,email,testId,testName})});
+    const response=await fetch(directGuestApi,{method:'POST',headers:{'Content-Type':'application/json',...window.MMLAdminAuth.headers()},body:JSON.stringify({action:'admin-direct-guest',name,phone,email,testId,testName})});
     const data=await response.json().catch(()=>({})); if(!response.ok||!data.ok)throw new Error(data.error||`SERVER_ERROR_${response.status}`);
     const app=data.application; const base=load('modumam_user_app_url','https://modumam-app.netlify.app/'); const u=new URL(base); u.searchParams.set('guestId',app.id);u.searchParams.set('guestToken',app.accessToken);
     await refreshSharedOperatingData(true).catch(()=>{}); render();
@@ -1015,7 +987,7 @@ async function issueExistingGuestAccess(reservationId){
   if(!reservation){alert('등록 정보를 찾지 못했습니다.');return;}
   try{
     const directGuestApi=APP_RESERVATION_PRODUCTION_API.replace('?admin=1','');
-    const response=await fetch(directGuestApi,{method:'POST',headers:{'Content-Type':'application/json','X-MML-Admin-Password':ADMIN_PASSWORD},body:JSON.stringify({action:'admin-existing-guest-link',reservationId:String(reservation.id),reservation})});
+    const response=await fetch(directGuestApi,{method:'POST',headers:{'Content-Type':'application/json',...window.MMLAdminAuth.headers()},body:JSON.stringify({action:'admin-existing-guest-link',reservationId:String(reservation.id),reservation})});
     const data=await response.json().catch(()=>({}));
     if(!response.ok||!data.ok)throw new Error(data.error||`SERVER_ERROR_${response.status}`);
     const app=data.application;
@@ -1928,7 +1900,7 @@ async function patchAppApplicationDirect(target,patch={}){
     try{
       const response=await fetch(url,{
         method:'PATCH',
-        headers:{'Content-Type':'application/json','X-MML-Admin-Password':ADMIN_PASSWORD},
+        headers:{'Content-Type':'application/json',...window.MMLAdminAuth.headers()},
         cache:'no-store',
         body:JSON.stringify({reservation})
       });
@@ -1946,7 +1918,7 @@ async function verifyApprovedClientReport(target,expectedReportId=''){
   const appId=String(target.appApplicationId||target.id||'').trim();
   if(!appId)return false;
   try{
-    const response=await fetch(APP_RESERVATION_SERVER_API,{headers:{'X-MML-Admin-Password':ADMIN_PASSWORD},cache:'no-store'});
+    const response=await fetch(APP_RESERVATION_SERVER_API,{headers:{...window.MMLAdminAuth.headers()},cache:'no-store'});
     const body=await response.json().catch(()=>({}));
     if(!response.ok||body?.ok!==true)return false;
     const phone=String(target.phone||'').replace(/\D/g,'');
@@ -2732,6 +2704,8 @@ function operationPipeline(r){
 
 function caseIdFromReservation(res) {
   if (res.caseId) return res.caseId;
+  const storedCaseId=window.MMLJournalStore?.findCaseForReservation(res.id);
+  if(storedCaseId)return storedCaseId;
   const rawDate = String(res.date || new Date().toISOString().slice(0,10)).replace(/[^0-9]/g, "");
   return "CASE-" + rawDate + "-" + String(res.id || Date.now()).slice(-3);
 }

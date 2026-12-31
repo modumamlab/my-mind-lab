@@ -714,19 +714,22 @@ function captureCounselingJournalDraft(caseId){
   const checked=rid=>Boolean(document.getElementById(rid)?.checked);
   const draft={
     stageNotes:loadCounselingJournalDraft(id)?.stageNotes||{},
+    saveRecordId:document.getElementById(`journal-session-form-${id}`)?.dataset.saveRecordId||'',
     sessionNumber:val('number'), date:val('date'), clientInfo:val('client'), complaint:val('complaint'), motivation:val('motivation'),
     risk:val('risk'), riskLevel:val('risk-level')||'미확인', assessmentResults:val('assessment'), goal:val('goal'), content:val('content'),
     intervention:val('intervention'), result:val('result'), change:val('change'), next:val('next'),
     riskChecks:{suicide:checked(`journal-risk-suicide-${id}`),selfharm:checked(`journal-risk-selfharm-${id}`),harm:checked(`journal-risk-harm-${id}`),abuse:checked(`journal-risk-abuse-${id}`),acute:checked(`journal-risk-acute-${id}`),safety:checked(`journal-risk-safety-${id}`)},
     updatedAt:new Date().toISOString()
   };
+  window.MMLJournalStore?.setDraft(id,draft);
   try{localStorage.setItem(counselingJournalDraftKey(id),JSON.stringify(draft));}catch(_){ }
   return draft;
 }
-function loadCounselingJournalDraft(caseId){try{return JSON.parse(localStorage.getItem(counselingJournalDraftKey(caseId))||'null');}catch(_){return null;}}
-function clearCounselingJournalDraft(caseId){try{localStorage.removeItem(counselingJournalDraftKey(caseId));}catch(_){ }}
+function loadCounselingJournalDraft(caseId){const cached=window.MMLJournalStore?.draft(caseId);if(cached!==undefined)return cached;try{return JSON.parse(localStorage.getItem(counselingJournalDraftKey(caseId))||'null');}catch(_){return null;}}
+function clearCounselingJournalDraft(caseId){window.MMLJournalStore?.clearDraft(caseId);try{localStorage.removeItem(counselingJournalDraftKey(caseId));}catch(_){ }}
 function restoreCounselingJournalDraft(caseId){
   const id=String(caseId||''); const d=loadCounselingJournalDraft(id); if(!d)return;
+  const form=document.getElementById(`journal-session-form-${id}`);if(form&&d.saveRecordId)form.dataset.saveRecordId=d.saveRecordId;
   const set=(suffix,value)=>{const el=document.getElementById(`journal-session-${suffix}-${id}`);if(el&&value!==undefined&&value!==null)el.value=String(value);};
   set('number',d.sessionNumber);set('date',d.date);set('client',d.clientInfo);set('complaint',d.complaint);set('motivation',d.motivation);set('risk',d.risk);set('risk-level',d.riskLevel||'미확인');set('assessment',d.assessmentResults);set('goal',d.goal);set('content',d.content);set('intervention',d.intervention);set('result',d.result);set('change',d.change);set('next',d.next);
   const checks=d.riskChecks||{}; const pairs={suicide:'suicide',selfharm:'selfharm',harm:'harm',abuse:'abuse',acute:'acute',safety:'safety'};
@@ -767,7 +770,7 @@ function cancelCounselingJournalSession(){
 function renderCounselingNoShowForm(c){
   return `<details class="mt-4 rounded-2xl border border-amber-200 bg-amber-50/50 p-4"><summary class="cursor-pointer text-sm font-extrabold text-amber-800">노쇼 기록</summary><p class="mt-2 text-xs text-slate-500">예약에 참석하지 않은 사실과 확인 내용을 기록합니다.</p><label class="mt-3 block text-xs font-bold">예약일<input id="journal-noshow-date-${esc(c.caseId)}" type="date" value="${esc(c.res.date||'')}" class="mt-1 rounded-xl border border-slate-200 bg-white px-3 py-2"></label><label class="mt-3 block text-xs font-bold">확인 내용·후속 계획 (선택)<textarea id="journal-noshow-memo-${esc(c.caseId)}" rows="3" placeholder="불참 확인 시각, 연락 여부, 확인된 사유, 재예약 계획 등" class="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm"></textarea></label><button type="button" onclick="saveCounselingNoShow('${esc(c.caseId)}','${esc(String(c.res.id))}')" class="mt-3 rounded-xl bg-amber-700 px-4 py-2 text-xs font-extrabold text-white">노쇼 기록 저장</button></details>`;
 }
-function saveCounselingNoShow(caseId,reservationId){
+async function saveCounselingNoShow(caseId,reservationId){
   const reservation=state.reservations.find(r=>String(r.id)===String(reservationId));
   if(!reservation||String(caseIdFromReservation(reservation))!==String(caseId)){alert('예약 정보를 확인해 주세요.');return;}
   const date=document.getElementById('journal-noshow-date-'+caseId)?.value||'';
@@ -779,7 +782,7 @@ function saveCounselingNoShow(caseId,reservationId){
   const now=new Date().toISOString();
   const record={id:Date.now(),reservationId:String(reservationId),date,attendance:'no-show',recordType:'attendance',content:memo,attendanceMemo:memo,scheduledTime:reservation.time||'',reviewStatus:'노쇼 기록',aiGenerated:false,createdAt:now,updatedAt:now};
   if(save(key,[record,...sessions])===false)return;
-  alert('노쇼 기록을 저장했습니다.');render();
+  try{const result=await window.MMLJournalStore.flush();if(!result.ok){alert('노쇼 기록은 기기에 보존했습니다. 서버 동기화 상태를 확인해 주세요.');return;}alert('노쇼 기록을 저장하고 동기화했습니다.');render();}catch(error){alert(error.message||'노쇼 기록을 저장하지 못했습니다. 입력 내용을 유지합니다.');}
 }
 function openCounselingSessionEditor(caseId,recordId,index){
   const rows=load('modumam_case_sessions_'+caseId,[]);
@@ -799,7 +802,8 @@ function openCounselingSessionEditor(caseId,recordId,index){
   dialog.querySelector('form').onsubmit=event=>{event.preventDefault();saveCounselingSessionEditor(dialog);};
   document.body.appendChild(dialog);dialog.showModal();
 }
-function saveCounselingSessionEditor(dialog){
+async function saveCounselingSessionEditor(dialog){
+  if(dialog.dataset.saving==='1')return;
   const key='modumam_case_sessions_'+dialog.dataset.caseId;
   const rows=load(key,[],{fresh:true});
   const original=JSON.parse(dialog.dataset.snapshot);
@@ -810,11 +814,26 @@ function saveCounselingSessionEditor(dialog){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(values.date)||!Number.isInteger(Number(values.sessionNumber))||Number(values.sessionNumber)<1){alert('상담일과 회기수를 확인해 주세요.');return;}
   const updated={...rows[position],...values,sessionNumber:Number(values.sessionNumber),reason:values.complaint,counselingMotivation:values.motivation,riskItems:values.risk,reviewStatus:'상담자 수정',updatedAt:new Date().toISOString()};
   const next=rows.map((row,i)=>i===position?updated:row);
-  if(save(key,next)===false)return;
-  dialog.close();render();alert('회기기록을 수정했습니다.');
+  dialog.dataset.saving='1';
+  const submit=dialog.querySelector('[type=submit]');if(submit)submit.disabled=true;
+  try{
+    if(save(key,next)===false)return;
+    const result=await window.MMLJournalStore.flush();
+    if(!result.ok){dialog.dataset.snapshot=JSON.stringify(load(key,[]).find(row=>String(row.id)===String(original.id)));alert('수정본은 기기에 보존했습니다. 서버 동기화 상태를 확인해 주세요.');return;}
+    dialog.close();render();alert('회기기록을 수정하고 서버에 동기화했습니다.');
+  }catch(error){alert(error.message||'수정본을 저장하지 못했습니다. 작성 내용을 유지합니다.');}
+  finally{dialog.dataset.saving='0';if(submit)submit.disabled=false;}
 }
 window.openCounselingSessionEditor=openCounselingSessionEditor;
-function saveCounselingJournalSession(caseId,reservationId){
+async function saveCounselingJournalSession(caseId,reservationId){
+  state.journalSaveLoading=state.journalSaveLoading||{};
+  if(state.journalSaveLoading[caseId])return;
+  state.journalSaveLoading[caseId]=true;
+  const button=document.getElementById(`journal-session-save-${caseId}`);
+  if(button){button.disabled=true;button.textContent='저장·동기화 중…';}
+  try{
+  await window.MMLJournalStore?.ready;
+  captureCounselingJournalDraft(caseId);
   const reservation=state.reservations.find(r=>String(r.id)===String(reservationId));
   if(!reservation){alert('예약 정보를 찾지 못했습니다.');return;}
   const sessionNumber=Math.max(1,Number(document.getElementById(`journal-session-number-${caseId}`)?.value)||1);
@@ -841,8 +860,13 @@ function saveCounselingJournalSession(caseId,reservationId){
   if(!content){alert('상담내용을 입력해 주세요.');focusCounselingJournalContent(caseId);return;}
   const key='modumam_case_sessions_'+caseId;
   const sessions=load(key,[]);
-  sessions.unshift({
-    id:Date.now(), reservationId:String(reservationId), sessionNumber, date,
+  const form=document.getElementById(`journal-session-form-${caseId}`);
+  const recordId=form.dataset.saveRecordId||(form.dataset.saveRecordId=(window.crypto?.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2)));
+  captureCounselingJournalDraft(caseId);
+  const previous=sessions.find(row=>String(row.id)===String(recordId));
+  const record={
+    _syncRevision:previous?._syncRevision,
+    id:recordId, reservationId:String(reservationId), sessionNumber, date,
     counselingMethod:reservation.type||reservation.method||reservation.counselingMethod||'',
     clientInfo,
     complaint:complaint||reservation.applicationForm?.concern||reservation.concern||'',
@@ -852,9 +876,11 @@ function saveCounselingJournalSession(caseId,reservationId){
     goal, content, emotion, intervention, result, change, next,
     stageNotes:counselingAidStageNotes(caseId),
     reviewStatus:'상담자 수정', sourceTypes:['상담일지 직접작성',...(assessmentResults?['심리평가센터 검사결과']:[])], aiGenerated:false,
-    createdAt:new Date().toLocaleString('ko-KR'), updatedAt:new Date().toISOString()
-  });
-  save(key,sessions);
+    createdAt:previous?.createdAt||new Date().toISOString(), updatedAt:new Date().toISOString()
+  };
+  if(save(key,[record,...sessions.filter(row=>String(row.id)!==String(recordId))])===false)return;
+  const synced=await window.MMLJournalStore.flush();
+  if(!synced.ok){alert('상담일지는 기기에 보존했습니다. 서버 동기화가 완료되지 않아 작성창을 유지합니다. 동기화 상태를 확인한 뒤 다시 저장해 주세요.');return;}
   if(normalizeStatus(reservation.status)==='상담준비') reservation.status='상담진행';
   reservation.updatedAt=new Date().toLocaleString('ko-KR');
   save('modumam_reservations',state.reservations);
@@ -863,6 +889,8 @@ function saveCounselingJournalSession(caseId,reservationId){
   state.activeJournalReservationId='';
   alert(`${sessionNumber}회기 상담내용을 저장했습니다.`);
   render();
+  }catch(error){alert(error.message||'상담일지를 저장하지 못했습니다. 작성 내용을 유지합니다.');}
+  finally{state.journalSaveLoading[caseId]=false;const active=document.getElementById(`journal-session-save-${caseId}`)||button;if(active){active.disabled=false;active.textContent='회기기록 저장';}}
 }
 window.startCounselingJournalSession=startCounselingJournalSession;
 window.cancelCounselingJournalSession=cancelCounselingJournalSession;
@@ -1009,10 +1037,26 @@ function renderIntegratedCounselingSupport(c){
     <details id="journal-session-notes-details-${c.caseId}" class="mt-5 rounded-2xl border border-slate-200 bg-white p-4"><summary class="cursor-pointer text-sm font-extrabold text-slate-800">회기 전체 메모 (선택) · 단계별 메모에 덧붙일 내용</summary><div class="mt-4"><div class="flex flex-wrap items-center justify-between gap-2"><label for="journal-session-content-${c.caseId}" class="text-xs font-extrabold text-slate-600">회기 전체 메모 (선택)</label></div><textarea id="journal-session-content-${c.caseId}" rows="6" placeholder="내담자가 표현한 주요 이야기와 정서, 상담에서 다룬 내용, 주요 질문과 반응, 상담의 핵심 흐름을 기록하세요." class="mt-2 w-full resize-y rounded-xl border border-emerald-300 bg-white px-4 py-3 text-sm leading-relaxed"></textarea><p class="mt-1 text-[10px] text-slate-400">상담내용을 입력한 뒤 AI 회기정리를 누르면 상담자의 개입·상담결과·내담자의 변화·다음 회기 계획이 자동으로 채워집니다.</p></div></details>
     <section data-counseling-summary class="mt-5 rounded-2xl border border-emerald-200 bg-white p-4 sm:p-5"><div class="flex flex-wrap items-center justify-between gap-3"><div><h5 class="text-base font-extrabold text-emerald-800">회기정리와 저장할 기록</h5><p class="mt-1 text-xs text-slate-500">실제 상담내용을 바탕으로 정리하고 확인·수정한 뒤 저장합니다.</p></div><div class="mt-3"><button id="journal-summary-run-${c.caseId}" type="button" onclick="summarizeJournalWithTranscript(this.dataset.caseId,this.dataset.reservationId,this)" data-case-id="${esc(c.caseId)}" data-reservation-id="${esc(String(c.res.id))}" ${state.counselingAidLoading?.[c.caseId]||journalTranscriptSummaryPending.has(String(c.caseId))?'disabled':''} class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white disabled:opacity-50">${state.counselingAidLoading?.[c.caseId]||journalTranscriptSummaryPending.has(String(c.caseId))?'AI 정리 중...':'AI 회기정리 → 자동입력'}</button></div></div><p id="journal-summary-status-${c.caseId}" role="status" aria-live="polite" class="mt-3 text-sm text-emerald-700"></p><div data-summary-transcript class="mt-4 rounded-xl border border-emerald-100 bg-emerald-50/40 p-3"><label class="block text-xs font-extrabold text-emerald-800">축어록 첨부<input id="journal-summary-transcript-${c.caseId}" data-case-id="${esc(c.caseId)}" type="file" accept=".txt,.pdf,.png,.jpg,.jpeg,.webp" onchange="selectJournalSummaryTranscript(this)" class="mt-2 block w-full text-xs"></label><p class="mt-2 text-xs text-slate-500">TXT·PDF·이미지, 최대 4MB. 첨부한 축어록을 Google Gemini로 정리해 아래 작성란에 자동입력합니다. 파일 미첨부 시 현재 상담메모로 정리합니다. 결과 검토 후 회기기록을 저장해 주세요.</p>${counselingTranscriptSelections[String(c.caseId)]?`<p class="mt-2 text-xs font-bold text-emerald-700">선택된 축어록: ${esc(counselingTranscriptSelections[String(c.caseId)].name)}</p>`:''}</div><div class="grid gap-x-4 sm:grid-cols-2"><label class="mt-4 block text-xs font-extrabold text-slate-600">상담자의 개입<textarea id="journal-session-intervention-${c.caseId}" rows="5" placeholder="상담자가 사용한 질문, 반영, 해석, 개입 등을 기록하세요." class="mt-2 w-full resize-y rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed"></textarea></label><label class="mt-4 block text-xs font-extrabold text-slate-600">상담결과<textarea id="journal-session-result-${c.caseId}" rows="4" placeholder="이번 회기에서 확인된 결과, 합의된 내용, 새롭게 명료해진 점을 기록하세요." class="mt-2 w-full resize-y rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed"></textarea></label><label class="mt-4 block text-xs font-extrabold text-slate-600">내담자의 변화<textarea id="journal-session-change-${c.caseId}" rows="4" placeholder="회기 중 관찰되거나 내담자가 표현한 정서·인지·행동·관계의 변화를 기록하세요." class="mt-2 w-full resize-y rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed"></textarea></label><label class="mt-4 block text-xs font-extrabold text-slate-600">다음 회기 계획<textarea id="journal-session-next-${c.caseId}" rows="4" placeholder="다음 회기에 이어갈 내용이나 과제" class="mt-2 w-full resize-y rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed"></textarea></label></div></section>
     ${renderJournalNextPlanEditor(c)}
-    <div class="mt-5 flex justify-end gap-2"><button type="button" onclick="cancelCounselingJournalSession()" class="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-extrabold">취소</button><button type="button" onclick="saveCounselingJournalSession('${c.caseId}','${esc(String(c.res.id))}')" class="rounded-xl bg-slate-950 px-6 py-3 text-sm font-extrabold text-white">회기기록 저장</button></div>
+    <div class="mt-5 flex justify-end gap-2"><button type="button" onclick="cancelCounselingJournalSession()" class="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-extrabold">취소</button><button type="button" id="journal-session-save-${c.caseId}" onclick="saveCounselingJournalSession('${c.caseId}','${esc(String(c.res.id))}')" class="rounded-xl bg-slate-950 px-6 py-3 text-sm font-extrabold text-white">회기기록 저장</button></div>
   </section>`;
 }
 
+async function syncCounselingJournals(){
+  if(state.activeJournalSessionCaseId)captureCounselingJournalDraft(state.activeJournalSessionCaseId);
+  const result=await window.MMLJournalStore.sync();
+  if(!state.activeJournalSessionCaseId&&!document.getElementById('counseling-record-editor'))render();
+  updateJournalSyncStatus();return result;
+}
+function updateJournalSyncStatus(){const el=document.getElementById('journal-device-sync-status');if(el){el.textContent=window.MMLJournalStore.status.message;el.className='mt-2 text-sm '+(window.MMLJournalStore.status.error?'text-rose-700':'text-emerald-800');}const conflicts=document.getElementById('journal-device-conflicts');if(conflicts)conflicts.hidden=!window.MMLJournalStore.hasConflicts();}
+async function preserveJournalConflictCopies(){await window.MMLJournalStore.resolveConflicts();if(!state.activeJournalSessionCaseId)render();updateJournalSyncStatus();}
+window.syncCounselingJournals=syncCounselingJournals;window.preserveJournalConflictCopies=preserveJournalConflictCopies;
+window.addEventListener('mml-journal-status',updateJournalSyncStatus);
+function renderLegacyJournalArchive(){
+  const groups=(window.MMLJournalStore?.caseIds()||[]).map(caseId=>({caseId,rows:load('modumam_case_sessions_'+caseId,[])})).filter(group=>group.rows.length);
+  const count=groups.reduce((n,group)=>n+group.rows.length,0);
+  return `<details class="rounded-2xl border border-slate-200 bg-white p-4"><summary class="cursor-pointer text-sm font-bold">기존 상담일지 전체 조회 · ${count}건</summary><p class="mt-2 text-xs text-slate-500">현재 예약 목록과 연결되지 않은 기존 기록도 포함합니다. 기존 기록을 작성한 컴퓨터에서도 로그인 후 동기화해야 아이패드에서 조회할 수 있습니다.</p><div class="mt-3 space-y-3">${groups.map(group=>`<details class="rounded-xl border border-slate-100 p-3"><summary class="cursor-pointer text-sm font-bold">${esc(group.caseId)} · ${group.rows.length}건</summary>${group.rows.map(record=>`<article class="mt-3 rounded-xl bg-slate-50 p-3"><p class="text-sm font-bold">${esc(record.date||'날짜 미입력')} · ${esc(record.sessionNumber||'')}회기 ${record.attendance==='no-show'?'· 노쇼':''}</p><p class="mt-2 whitespace-pre-wrap text-sm">${esc(record.clientInfo||'')}</p>${[['상담내용',record.content],['상담결과',record.result||record.change],['다음회기',record.next]].filter(([,value])=>value).map(([label,value])=>`<p class="mt-2 whitespace-pre-wrap text-sm"><b>${label}</b>\n${esc(value)}</p>`).join('')}</article>`).join('')}</details>`).join('')}</div></details>`;
+}
+function renderJournalSyncToolbar(){return `<section class="rounded-2xl border border-emerald-200 bg-white p-4"><div class="flex flex-wrap items-center justify-between gap-3"><h3 class="text-sm font-extrabold text-emerald-800">상담일지 기기 간 동기화</h3><button type="button" onclick="syncCounselingJournals()" class="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white">서버 동기화·새로고침</button></div><p id="journal-device-sync-status" role="status" class="mt-2 text-sm text-slate-700">${esc(window.MMLJournalStore?.status.message||'기존 기록 확인 중')}</p><div id="journal-device-conflicts" ${window.MMLJournalStore?.hasConflicts()?'':'hidden'}><p class="mt-2 text-sm text-rose-700">같은 회기를 다른 기기에서 수정했습니다. 서버 기록과 이 기기의 수정본을 별도 회기록으로 모두 보존할 수 있습니다.</p><button type="button" onclick="preserveJournalConflictCopies()" class="mt-2 rounded-xl border border-rose-200 px-3 py-2 text-xs font-bold">두 기록 모두 보존하고 동기화</button></div></section>`;}
 function counselingJournalView(){
   const tab=state.counselingJournalTab||'sessions';
   if(state.activeJournalSessionCaseId) setTimeout(()=>hydrateCounselingJournalDraft(String(state.activeJournalSessionCaseId)),0);
@@ -1029,9 +1073,9 @@ function counselingJournalView(){
   const activeCases=selectedCaseId?cases.filter(c=>String(c.caseId)===selectedCaseId):[];
   if(tab==='termination'){
     const rows=state.reservations.filter(r=>['상담완료','종결'].includes(normalizeStatus(r.status)));
-    return layout(`<div class="space-y-6"><section class="rounded-[2rem] bg-gradient-to-r from-slate-950 to-emerald-950 p-6 text-white shadow-xl sm:p-8"><p class="text-xs font-extrabold text-emerald-300">COUNSELING</p><h2 class="mt-2 text-2xl font-extrabold">상담기록</h2><p class="mt-2 text-sm text-slate-300">상담기록을 관리합니다.</p><div class="mt-5 flex gap-2"><button onclick="setCounselingJournalTab('sessions')" class="rounded-xl bg-white/10 px-4 py-2 text-xs font-extrabold">회기기록</button><button onclick="setCounselingJournalTab('termination')" class="rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-slate-950">종결기록</button></div></section><section class="rounded-[2rem] border border-slate-100 bg-white p-6 shadow-sm"><div class="mb-5 flex items-center justify-between"><div><p class="text-xs font-extrabold text-rose-600">TERMINATION RECORD</p><h3 class="mt-1 text-xl font-extrabold">종결기록</h3></div><button onclick="setMenu('termination')" class="rounded-xl bg-slate-900 px-4 py-2 text-xs font-extrabold text-white">종결기록 작성·확인</button></div><div class="space-y-3">${rows.length?rows.map(r=>`<button onclick="setMenu('termination')" class="w-full rounded-2xl border border-slate-100 bg-slate-50 p-4 text-left"><b>${esc(r.name)}님</b> · ${esc(r.date||'')}</button>`).join(''):empty('종결기록 대상이 없습니다.')}</div></section></div>`);
+    return layout(`<div class="space-y-6">${renderJournalSyncToolbar()}${renderLegacyJournalArchive()}<section class="rounded-[2rem] bg-gradient-to-r from-slate-950 to-emerald-950 p-6 text-white shadow-xl sm:p-8"><p class="text-xs font-extrabold text-emerald-300">COUNSELING</p><h2 class="mt-2 text-2xl font-extrabold">상담기록</h2><p class="mt-2 text-sm text-slate-300">상담기록을 관리합니다.</p><div class="mt-5 flex gap-2"><button onclick="setCounselingJournalTab('sessions')" class="rounded-xl bg-white/10 px-4 py-2 text-xs font-extrabold">회기기록</button><button onclick="setCounselingJournalTab('termination')" class="rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-slate-950">종결기록</button></div></section><section class="rounded-[2rem] border border-slate-100 bg-white p-6 shadow-sm"><div class="mb-5 flex items-center justify-between"><div><p class="text-xs font-extrabold text-rose-600">TERMINATION RECORD</p><h3 class="mt-1 text-xl font-extrabold">종결기록</h3></div><button onclick="setMenu('termination')" class="rounded-xl bg-slate-900 px-4 py-2 text-xs font-extrabold text-white">종결기록 작성·확인</button></div><div class="space-y-3">${rows.length?rows.map(r=>`<button onclick="setMenu('termination')" class="w-full rounded-2xl border border-slate-100 bg-slate-50 p-4 text-left"><b>${esc(r.name)}님</b> · ${esc(r.date||'')}</button>`).join(''):empty('종결기록 대상이 없습니다.')}</div></section></div>`);
   }
-  return layout(`<div class="space-y-6"><section class="rounded-[2rem] bg-gradient-to-r from-slate-950 to-emerald-950 p-6 text-white shadow-xl sm:p-8"><p class="text-xs font-extrabold text-emerald-300">COUNSELING JOURNAL</p><h2 class="mt-2 text-2xl font-extrabold">상담일지</h2><p class="mt-2 text-sm text-slate-300">예약된 상담 내담자를 불러와 상담을 시작하고, 기존 회기기록·축어록·AI 회기정리·검토·PDF 기능을 한 곳에서 관리합니다.</p><div class="mt-5 flex gap-2"><button onclick="setCounselingJournalTab('sessions')" class="rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-slate-950">회기기록</button><button onclick="setCounselingJournalTab('termination')" class="rounded-xl bg-white/10 px-4 py-2 text-xs font-extrabold">종결기록</button></div></section>
+  return layout(`<div class="space-y-6">${renderJournalSyncToolbar()}${renderLegacyJournalArchive()}<section class="rounded-[2rem] bg-gradient-to-r from-slate-950 to-emerald-950 p-6 text-white shadow-xl sm:p-8"><p class="text-xs font-extrabold text-emerald-300">COUNSELING JOURNAL</p><h2 class="mt-2 text-2xl font-extrabold">상담일지</h2><p class="mt-2 text-sm text-slate-300">예약된 상담 내담자를 불러와 상담을 시작하고, 기존 회기기록·축어록·AI 회기정리·검토·PDF 기능을 한 곳에서 관리합니다.</p><div class="mt-5 flex gap-2"><button onclick="setCounselingJournalTab('sessions')" class="rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-slate-950">회기기록</button><button onclick="setCounselingJournalTab('termination')" class="rounded-xl bg-white/10 px-4 py-2 text-xs font-extrabold">종결기록</button></div></section>
   <section class="rounded-[2rem] border border-slate-100 bg-white p-5 shadow-sm sm:p-6"><div class="flex items-center justify-between gap-3"><div><p class="text-xs font-extrabold text-emerald-600">예약 내담자</p><h3 class="mt-1 text-xl font-extrabold">상담할 내담자 선택</h3><p class="mt-1 text-xs text-slate-500">예약관리의 상담예약을 불러옵니다. 내담자를 선택하면 아래에 기존 상담기록 작업공간이 열립니다.</p></div><span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-700">${cases.length}명</span></div><div class="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">${cases.length?cases.map(c=>`<div class="rounded-2xl border ${String(c.caseId)===selectedCaseId?'border-emerald-400 bg-emerald-50':'border-slate-200 bg-slate-50'} p-4 hover:border-emerald-300"><div class="flex items-start justify-between gap-3"><button type="button" onclick="selectCounselingJournalCase('${c.caseId}')" class="min-w-0 flex-1 text-left"><p class="text-base font-extrabold text-slate-900">${esc(c.res.name)}님</p><p class="mt-1 text-xs text-slate-500">${esc(c.res.date||'일정 미정')} ${esc(c.res.time||'')} · ${esc(c.res.type||'상담방법 미정')}</p><p class="mt-1 text-xs text-slate-400">${esc(programBaseName(c.res.program)||'프로그램 미정')} · 저장된 회기 ${c.sessions.length}건</p></button><button type="button" onclick="startCounselingJournalSession('${c.caseId}','${esc(String(c.res.id))}')" class="shrink-0 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-700">상담 시작</button></div></div>`).join(''):empty('예약된 상담 내담자가 없습니다.')}</div></section>
   ${selectedCaseId?`<div class="flex items-center justify-between gap-3"><p class="text-sm font-extrabold text-slate-700">선택한 내담자의 상담기록</p><button type="button" onclick="closeCounselingJournalCase()" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-extrabold">선택 닫기</button></div>`:''}
   ${activeCases.map(c=>`<section class="rounded-[2rem] border border-slate-100 bg-white p-5 shadow-sm sm:p-6"><div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div><h3 class="text-xl font-extrabold">${esc(c.res.name)}님</h3><p class="mt-1 text-sm text-slate-500">${esc(programBaseName(c.res.program))} · ${esc(c.res.type||'')} · ${esc(c.res.date||'')} ${esc(c.res.time||'')}</p></div><span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-700">저장 ${c.sessions.length}건</span></div>

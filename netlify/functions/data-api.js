@@ -82,27 +82,16 @@ const response=(statusCode,body)=>({
     'Content-Type':'application/json; charset=utf-8',
     'Cache-Control':'no-store',
     'Access-Control-Allow-Origin':'*',
-    'Access-Control-Allow-Headers':'Content-Type, X-MML-API-Key, X-MML-Admin-Password',
+    'Access-Control-Allow-Headers':'Content-Type, Authorization, X-MML-API-Key, X-MML-Admin-Password',
     'Access-Control-Allow-Methods':'GET, PUT, DELETE, OPTIONS'
   },
   body:JSON.stringify(body)
 });
 
 function authorized(event){
-  const context=String(process.env.CONTEXT||process.env.NETLIFY_DEV||'');
   const required=String(process.env.MML_DATA_API_KEY||'');
   const supplied=String(event.headers?.['x-mml-api-key']||event.headers?.['X-MML-API-Key']||'');
-  if(required && supplied===required) return true;
-
-  // The existing admin app already authenticates its server calls with this header.
-  // Accept the same credential so localhost admin can persist assessment data to
-  // the production Netlify Blobs store instead of a temporary local-dev file.
-  const adminExpected=String(process.env.MML_RESERVATION_ADMIN_PASSWORD||'modumam2026');
-  const adminSupplied=String(event.headers?.['x-mml-admin-password']||event.headers?.['X-MML-Admin-Password']||'');
-  if(adminSupplied && adminSupplied===adminExpected) return true;
-
-  if(!required && (context==='dev'||context==='true')) return true;
-  return false;
+  return Boolean(required&&supplied===required)||require('../lib/admin-auth.cjs').adminAuthorized(event);
 }
 
 function cleanMeta(meta){

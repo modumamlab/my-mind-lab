@@ -31,15 +31,7 @@ function rows(v) {
   return (Array.isArray(v) ? v : []).filter(r => r && r.id !== undefined && r.id !== null);
 }
 
-function adminAuthorized(event) {
-  const expected = String(process.env.MML_RESERVATION_ADMIN_PASSWORD || 'modumam2026');
-  const supplied = String(
-    event.headers?.['x-mml-admin-password'] ||
-    event.headers?.['X-MML-Admin-Password'] ||
-    ''
-  );
-  return supplied === expected;
-}
+const {adminAuthorized}=require('../lib/admin-auth.cjs');
 
 function mergeRows(...lists) {
   const map = new Map();
