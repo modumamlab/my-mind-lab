@@ -758,9 +758,19 @@ function startCounselingJournalSession(caseId,reservationId){
     reservation.updatedAt=new Date().toLocaleString('ko-KR');
     save('modumam_reservations',state.reservations);
   }
-  render();
+  try{
+    render();
+  }catch(error){
+    console.error('[MML] 상담 작업공간 열기 실패',error);
+    alert('상담 작업공간을 열지 못했습니다. 화면을 새로고침한 뒤 다시 시도해 주세요.');
+    return;
+  }
   hydrateCounselingJournalDraft(caseId);
-  setTimeout(()=>document.getElementById(`journal-session-form-${caseId}`)?.scrollIntoView({behavior:'smooth',block:'start'}),50);
+  setTimeout(()=>{
+    const workspace=document.getElementById(`journal-session-form-${caseId}`);
+    if(!workspace){alert('상담 작업공간을 찾지 못했습니다. 예약 상태를 확인한 뒤 다시 시도해 주세요.');return;}
+    workspace.scrollIntoView({behavior:'smooth',block:'start'});
+  },50);
 }
 function cancelCounselingJournalSession(){
   state.activeJournalSessionCaseId='';
@@ -914,10 +924,11 @@ function applyCounselingAidToJournal(caseId){
 }
 window.applyCounselingAidToJournal=applyCounselingAidToJournal;
 
-function selectCounselingJournalCase(caseId){
-  state.selectedJournalCaseId=String(caseId||'');
+function selectCounselingJournalCase(caseId,reservationId){
   state.counselingJournalTab='sessions';
-  render();
+  // 안내 문구대로 카드 선택 시에도 AI 상담보조 작업공간을 연다.
+  const reservation=reservationId?state.reservations.find(r=>String(r.id)===String(reservationId)):state.reservations.find(r=>String(caseIdFromReservation(r))===String(caseId));
+  startCounselingJournalSession(caseId,reservation?reservation.id:(reservationId||''));
 }
 function closeCounselingJournalCase(){
   state.selectedJournalCaseId='';
@@ -1076,7 +1087,7 @@ function counselingJournalView(){
     return layout(`<div class="space-y-6">${renderJournalSyncToolbar()}${renderLegacyJournalArchive()}<section class="rounded-[2rem] bg-gradient-to-r from-slate-950 to-emerald-950 p-6 text-white shadow-xl sm:p-8"><p class="text-xs font-extrabold text-emerald-300">COUNSELING</p><h2 class="mt-2 text-2xl font-extrabold">상담기록</h2><p class="mt-2 text-sm text-slate-300">상담기록을 관리합니다.</p><div class="mt-5 flex gap-2"><button onclick="setCounselingJournalTab('sessions')" class="rounded-xl bg-white/10 px-4 py-2 text-xs font-extrabold">회기기록</button><button onclick="setCounselingJournalTab('termination')" class="rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-slate-950">종결기록</button></div></section><section class="rounded-[2rem] border border-slate-100 bg-white p-6 shadow-sm"><div class="mb-5 flex items-center justify-between"><div><p class="text-xs font-extrabold text-rose-600">TERMINATION RECORD</p><h3 class="mt-1 text-xl font-extrabold">종결기록</h3></div><button onclick="setMenu('termination')" class="rounded-xl bg-slate-900 px-4 py-2 text-xs font-extrabold text-white">종결기록 작성·확인</button></div><div class="space-y-3">${rows.length?rows.map(r=>`<button onclick="setMenu('termination')" class="w-full rounded-2xl border border-slate-100 bg-slate-50 p-4 text-left"><b>${esc(r.name)}님</b> · ${esc(r.date||'')}</button>`).join(''):empty('종결기록 대상이 없습니다.')}</div></section></div>`);
   }
   return layout(`<div class="space-y-6">${renderJournalSyncToolbar()}${renderLegacyJournalArchive()}<section class="rounded-[2rem] bg-gradient-to-r from-slate-950 to-emerald-950 p-6 text-white shadow-xl sm:p-8"><p class="text-xs font-extrabold text-emerald-300">COUNSELING JOURNAL</p><h2 class="mt-2 text-2xl font-extrabold">상담일지</h2><p class="mt-2 text-sm text-slate-300">예약된 상담 내담자를 불러와 상담을 시작하고, 기존 회기기록·축어록·AI 회기정리·검토·PDF 기능을 한 곳에서 관리합니다.</p><div class="mt-5 flex gap-2"><button onclick="setCounselingJournalTab('sessions')" class="rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-slate-950">회기기록</button><button onclick="setCounselingJournalTab('termination')" class="rounded-xl bg-white/10 px-4 py-2 text-xs font-extrabold">종결기록</button></div></section>
-  <section class="rounded-[2rem] border border-slate-100 bg-white p-5 shadow-sm sm:p-6"><div class="flex items-center justify-between gap-3"><div><p class="text-xs font-extrabold text-emerald-600">예약 내담자</p><h3 class="mt-1 text-xl font-extrabold">상담할 내담자 선택</h3><p class="mt-1 text-xs text-slate-500">예약관리의 상담예약을 불러옵니다. 내담자를 선택하면 아래에 기존 상담기록 작업공간이 열립니다.</p></div><span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-700">${cases.length}명</span></div><div class="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">${cases.length?cases.map(c=>`<div class="rounded-2xl border ${String(c.caseId)===selectedCaseId?'border-emerald-400 bg-emerald-50':'border-slate-200 bg-slate-50'} p-4 hover:border-emerald-300"><div class="flex items-start justify-between gap-3"><button type="button" onclick="selectCounselingJournalCase('${c.caseId}')" class="min-w-0 flex-1 text-left"><p class="text-base font-extrabold text-slate-900">${esc(c.res.name)}님</p><p class="mt-1 text-xs text-slate-500">${esc(c.res.date||'일정 미정')} ${esc(c.res.time||'')} · ${esc(c.res.type||'상담방법 미정')}</p><p class="mt-1 text-xs text-slate-400">${esc(programBaseName(c.res.program)||'프로그램 미정')} · 저장된 회기 ${c.sessions.length}건</p></button><button type="button" onclick="startCounselingJournalSession('${c.caseId}','${esc(String(c.res.id))}')" class="shrink-0 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-700">상담 시작</button></div></div>`).join(''):empty('예약된 상담 내담자가 없습니다.')}</div></section>
+  <section class="rounded-[2rem] border border-slate-100 bg-white p-5 shadow-sm sm:p-6"><div class="flex items-center justify-between gap-3"><div><p class="text-xs font-extrabold text-emerald-600">예약 내담자</p><h3 class="mt-1 text-xl font-extrabold">상담할 내담자 선택</h3><p class="mt-1 text-xs text-slate-500">예약관리의 상담예약을 불러옵니다. 내담자를 선택하면 아래에 기존 상담기록 작업공간이 열립니다.</p></div><span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-700">${cases.length}명</span></div><div class="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">${cases.length?cases.map(c=>`<div class="rounded-2xl border ${String(c.caseId)===selectedCaseId?'border-emerald-400 bg-emerald-50':'border-slate-200 bg-slate-50'} p-4 hover:border-emerald-300"><div class="flex items-start justify-between gap-3"><button type="button" onclick="selectCounselingJournalCase('${c.caseId}','${esc(String(c.res.id))}')" class="min-h-[44px] min-w-0 flex-1 text-left"><p class="text-base font-extrabold text-slate-900">${esc(c.res.name)}님</p><p class="mt-1 text-xs text-slate-500">${esc(c.res.date||'일정 미정')} ${esc(c.res.time||'')} · ${esc(c.res.type||'상담방법 미정')}</p><p class="mt-1 text-xs text-slate-400">${esc(programBaseName(c.res.program)||'프로그램 미정')} · 저장된 회기 ${c.sessions.length}건</p></button><button type="button" onclick="startCounselingJournalSession('${c.caseId}','${esc(String(c.res.id))}')" class="shrink-0 rounded-xl bg-emerald-600 px-4 py-2 min-h-[44px] text-sm font-extrabold text-white hover:bg-emerald-700">상담 시작</button></div></div>`).join(''):empty('예약된 상담 내담자가 없습니다.')}</div></section>
   ${selectedCaseId?`<div class="flex items-center justify-between gap-3"><p class="text-sm font-extrabold text-slate-700">선택한 내담자의 상담기록</p><button type="button" onclick="closeCounselingJournalCase()" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-extrabold">선택 닫기</button></div>`:''}
   ${activeCases.map(c=>`<section class="rounded-[2rem] border border-slate-100 bg-white p-5 shadow-sm sm:p-6"><div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div><h3 class="text-xl font-extrabold">${esc(c.res.name)}님</h3><p class="mt-1 text-sm text-slate-500">${esc(programBaseName(c.res.program))} · ${esc(c.res.type||'')} · ${esc(c.res.date||'')} ${esc(c.res.time||'')}</p></div><span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-700">저장 ${c.sessions.length}건</span></div>
     ${renderCounselingNoShowForm(c)}
