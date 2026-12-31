@@ -10,7 +10,7 @@
     "netlify:dev": "netlify dev",
     "check": "node scripts/check-project.mjs",
     "check:admin": "node scripts/verify-admin-files.mjs",
-    "test:journal": "node scripts/test-journal-sync.cjs"
+    "test:journal": "node scripts/test-journal-sync.cjs && node scripts/test-native-auth.cjs"
   },
   "dependencies": {
     "@netlify/blobs": "^10.0.0"

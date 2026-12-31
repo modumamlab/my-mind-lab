@@ -1,12 +1,13 @@
-const {getStore,connectLambda}=require('@netlify/blobs');
-const {validSession}=require('../lib/admin-auth.cjs');
-const crypto=require('node:crypto');
+import {getStore} from '@netlify/blobs';
+import adminAuth from '../lib/admin-auth.cjs';
+const {validSession}=adminAuth;
+import crypto from 'node:crypto';
 const reply=(statusCode,body)=>({statusCode,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Content-Type, Authorization','Access-Control-Allow-Methods':'GET, PUT, OPTIONS'},body:JSON.stringify(body)});
-exports.handler=async event=>{
+async function handleEvent(event){
   if(event.httpMethod==='OPTIONS')return reply(204,{});
   if(!validSession(event))return reply(401,{error:'관리자 로그인이 필요합니다.'});
   try{
-    connectLambda?.(event);const store=getStore({name:'modumam-counseling-journals-v1',consistency:'strong'});
+    const store=getStore({name:'modumam-counseling-journals-v1',consistency:'strong'});
     if(event.httpMethod==='GET'){
       const result=await store.list({prefix:'cases/'});
       const cases=await Promise.all(result.blobs.map(async item=>(await store.get(item.key,{type:'json'}))));
@@ -35,3 +36,11 @@ exports.handler=async event=>{
     return reply(409,{error:'다른 기기에서 저장 중입니다. 다시 동기화해 주세요.'});
   }catch(_){return reply(503,{error:'상담일지 서버에 연결하지 못했습니다. 기기에 저장된 기록은 유지됩니다.'});}
 };
+
+// Native Request/Response functions receive the complete Blobs environment,
+// including the origin endpoint required for strong-consistency reads.
+export default async function(request){
+  const event={httpMethod:request.method,headers:Object.fromEntries(request.headers.entries()),body:['GET','HEAD','OPTIONS'].includes(request.method)?'':await request.text()};
+  const result=await handleEvent(event);
+  return new Response(result.statusCode===204?null:result.body,{status:result.statusCode,headers:result.headers});
+}

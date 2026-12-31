@@ -6,7 +6,15 @@ function fakeStore(){const map=new Map();let revision=0;return {map,async get(ke
 const stores=new Map(),blobs={connectLambda(){},getStore(options){const name=typeof options==='string'?options:options.name;if(!stores.has(name))stores.set(name,fakeStore());return stores.get(name);}};
 process.env.MML_RESERVATION_ADMIN_PASSWORD=crypto.randomBytes(24).toString('hex');
 const auth=require(ROOT+'netlify/lib/admin-auth.cjs');
-function loadServer(file){const module={exports:{}};vm.runInNewContext(fs.readFileSync(ROOT+'netlify/functions/'+file,'utf8'),{module,exports:module.exports,require:name=>name==='@netlify/blobs'?blobs:name==='../lib/admin-auth.cjs'?auth:require(name),process,Buffer,console,setTimeout,clearTimeout,AbortController},{filename:file});return module.exports.handler;}
+function loadServer(file){
+  const module={exports:{}};
+  let source=fs.readFileSync(ROOT+'netlify/functions/'+file,'utf8');
+  source=source.replace("import {getStore} from '@netlify/blobs';","const {getStore}=require('@netlify/blobs');").replace("import adminAuth from '../lib/admin-auth.cjs';","const adminAuth=require('../lib/admin-auth.cjs');").replace("import crypto from 'node:crypto';","const crypto=require('node:crypto');").replace('export default async function(request)','module.exports.default=async function(request)');
+  vm.runInNewContext(source,{module,exports:module.exports,require:name=>name==='@netlify/blobs'?blobs:name==='../lib/admin-auth.cjs'?auth:require(name),process,Buffer,console,setTimeout,clearTimeout,AbortController,Request,Response},{filename:file});
+  if(module.exports.default)return async event=>{const request=new Request('https://example.test/.netlify/functions/'+file,{method:event.httpMethod,headers:event.headers||{},body:['GET','HEAD','OPTIONS'].includes(event.httpMethod)?undefined:event.body});const result=await module.exports.default(request);return {statusCode:result.status,headers:Object.fromEntries(result.headers),body:await result.text()};};
+  return module.exports.handler;
+}
+
 const journalAPI=loadServer('journal-api.js'),loginAPI=loadServer('admin-session.js');
 function storage(initial={},quota=false){const map=new Map(Object.entries(initial));return {get length(){return map.size;},key:index=>[...map.keys()][index],getItem:key=>map.get(key)||null,setItem(key,value){if(quota)throw Object.assign(Error('quota'),{name:'QuotaExceededError'});map.set(key,String(value));},removeItem:key=>map.delete(key)};}
 function device({local=storage(),idb=new IDBFactory(),session=auth.issueSession()}={}){
