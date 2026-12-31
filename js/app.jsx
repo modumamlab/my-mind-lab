@@ -8343,7 +8343,7 @@ if (userAge === 'parent') {
       <span className="text-white font-semibold">
         모두의 마음연구소는 
         마음을 진단하는 곳이 아니라,
-        마음을 이해하고 연결하는 곳입니다.
+        마음을 이해하고 수용하는 곳입니다.
       </span>
     </p>
   </div>
@@ -8404,7 +8404,7 @@ if (userAge === 'parent') {
                        <div className="max-w-7xl mx-auto mt-12 pt-8 border-t border-slate-800 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs">
 
   <div className="text-center sm:text-left space-y-1">
-    <p>© 2026 모두의 마음연구소. All rights reserved.</p>
+    <p>© {new Date().getFullYear()} 모두의 마음연구소. All rights reserved.</p>
 
     <p className="text-slate-500">
       사업자등록번호 : 268-12-03173
