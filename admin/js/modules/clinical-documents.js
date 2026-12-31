@@ -164,7 +164,7 @@ function loadCounselingAidForSession(caseId,fallback=null){
 function counselingAidTheory(caseId){
   const selected=load('modumam_counseling_aid_theory_'+caseId,'');
   const previous=loadCounselingAidForSession(caseId,{});
-  const value=selected||previous.theoreticalOrientation||'통합적 사례개념화';
+  const value=selected||previous?.theoreticalOrientation||'통합적 사례개념화';
   return COUNSELING_AID_THEORIES.includes(value)?value:'통합적 사례개념화';
 }
 function renderCounselingAidTheoryControl(caseId){
